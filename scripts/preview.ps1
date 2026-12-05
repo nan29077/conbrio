@@ -1,4 +1,4 @@
-param([switch]$Stop)
+param([switch]$Stop, [switch]$Mobile)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 Set-Location -LiteralPath $projectRoot
@@ -20,6 +20,20 @@ if ($Stop) {
   throw 'Shutdown did not finish within the timeout.'
 }
 $health = Get-PreviewHealth
+if ($Mobile) {
+  $lanAddress = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } |
+    Sort-Object { $_.NetIPv4Interface.InterfaceMetric } |
+    ForEach-Object { $_.IPv4Address.IPAddress } |
+    Where-Object { $_ -match '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' } | Select-Object -First 1
+  if (!$lanAddress) { throw 'No private LAN interface with a default gateway was found.' }
+  $mobileOrigin = "http://${lanAddress}:$port"
+  if ($health -and $health.mobileOrigin -ne $mobileOrigin) {
+    & $PSCommandPath -Stop
+    if ($LASTEXITCODE -ne 0) { throw 'Could not stop the existing preview.' }
+    $health = $null
+  }
+  $env:CONBRIO_MOBILE_HOST = $lanAddress
+}
 if (!$health) {
   $node = (Get-Command node -ErrorAction Stop).Source
   $nodeVersion = [Version]((& $node -p 'process.versions.node').Trim())
@@ -45,4 +59,8 @@ if (!$health) {
 }
 if ($health.service -ne 'conbrio') { throw 'Port 3096 is in use.' }
 Write-Host "Conbrio preview: $base"
-if ($env:CONBRIO_NO_BROWSER -ne '1') { Start-Process $base }
+if ($Mobile) {
+  if ($health.mobileOrigin -ne $mobileOrigin) { throw 'Mobile preview did not start. Check the demo environment.' }
+  Write-Host "Mobile preview: $mobileOrigin"
+  if ($env:CONBRIO_NO_BROWSER -ne '1') { Start-Process "$base/mobile-preview" }
+} elseif ($env:CONBRIO_NO_BROWSER -ne '1') { Start-Process $base }

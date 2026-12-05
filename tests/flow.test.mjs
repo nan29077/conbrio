@@ -2,6 +2,32 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./fixture.mjs";
 
+test("휴대폰 둘러보기와 PC 연결 QR을 통한 테스트 로그인", async (t) => {
+  const f = await fixture({ CONBRIO_MOBILE_HOST: "127.0.0.2" });
+  t.after(f.close);
+  const mobile = f.base.replace("127.0.0.1", "127.0.0.2");
+  assert.equal((await fetch(mobile + "/")).status, 200);
+  const login = (cookie = "") =>
+    fetch(mobile + "/api/action", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: mobile,
+        Cookie: cookie,
+      },
+      body: JSON.stringify({ action: "login", role: "customer" }),
+    });
+  assert.equal((await login()).status, 403);
+  assert.equal((await fetch(mobile + "/mobile-preview")).status, 403);
+  const pairing = await (await fetch(f.base + "/mobile-preview")).text();
+  const link = pairing.match(/href="([^"]+\/mobile-pair\?key=[^"]+)"/)?.[1];
+  assert.ok(link);
+  const accepted = await fetch(link, { redirect: "manual" });
+  assert.equal(accepted.status, 303);
+  const cookie = accepted.headers.get("set-cookie").split(";")[0];
+  assert.equal((await login(cookie)).status, 200);
+});
+
 test("초대·가격·발주·입고·묶음 수령·정산 및 서버 권한", async (t) => {
   const f = await fixture();
   t.after(f.close);

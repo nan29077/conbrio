@@ -1,3 +1,4 @@
+import { requestKey } from "./request-key.js";
 const sections = {
   home: ["운영 홈", "grid"],
   members: ["회원 관리", "users"],
@@ -2422,7 +2423,7 @@ export async function renderOps(root, data, helpers) {
               if (!obj[k]) delete obj[k];
             },
           );
-          obj.key = crypto.randomUUID();
+          obj.key = requestKey();
           if (
             obj.purpose === "info" &&
             (!obj.orderId || obj.channel !== "alimtalk")

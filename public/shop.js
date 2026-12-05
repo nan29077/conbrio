@@ -1,3 +1,4 @@
+import { requestKey } from "./request-key.js";
 const root = document.querySelector("#app");
 const dialog = document.querySelector("#dialog");
 const toastBox = document.querySelector("#toast");
@@ -946,7 +947,7 @@ async function handleClick(el) {
       }
       let key = read(cartKey() + ":attempt", null);
       if (!key) {
-        key = crypto.randomUUID();
+        key = requestKey();
         save(cartKey() + ":attempt", key);
       }
       try {

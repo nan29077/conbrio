@@ -15,9 +15,15 @@ import { drainScheduled } from "./messages.ts";
 const port = Number(process.env.PORT || 3096),
   host = process.env.HOST || "127.0.0.1";
 const publicDir = resolve("public");
-const origin = new URL(
+const configuredOrigin = new URL(
   process.env.PUBLIC_BASE_URL || "http://localhost:" + port,
 ).origin;
+const mobileHost =
+  demo && host === "127.0.0.1" ? process.env.CONBRIO_MOBILE_HOST : undefined;
+const mobileOrigin = mobileHost
+  ? "http://" + mobileHost + ":" + port
+  : undefined;
+const pairingKey = randomUUID();
 const shutdownKey = process.env.CONBRIO_STOP_TOKEN;
 const types: Record<string, string> = {
   ".css": "text/css",
@@ -54,7 +60,7 @@ const cookie = (k: string, v: string, age = 2592000) =>
   encodeURIComponent(v) +
   "; Path=/; SameSite=Lax; HttpOnly; Max-Age=" +
   age +
-  (origin.startsWith("https:") ? "; Secure" : "");
+  (configuredOrigin.startsWith("https:") ? "; Secure" : "");
 function reply(res: ServerResponse, status: number, result: unknown) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -81,8 +87,10 @@ async function body(req: IncomingMessage) {
     throw new AppError(400, "JSON 입력을 확인해 주세요.");
   }
 }
-const server = createServer(async (req, res) => {
+async function handle(req: IncomingMessage, res: ServerResponse) {
   try {
+    const mobile = !!mobileHost && req.socket.localAddress === mobileHost;
+    const origin = mobile ? mobileOrigin! : configuredOrigin;
     const url = new URL(req.url || "/", origin),
       path = url.pathname,
       query = url.searchParams;
@@ -94,11 +102,65 @@ const server = createServer(async (req, res) => {
     );
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    if (mobile) {
+      ensure(
+        req.headers.host === new URL(origin).host,
+        "연결 주소를 확인해 주세요.",
+        403,
+      );
+      if (path === "/mobile-pair" && req.method === "GET") {
+        ensure(
+          query.get("key") === pairingKey,
+          "PC에서 최신 모바일 미리보기 QR을 스캔해 주세요.",
+          403,
+        );
+        res.writeHead(303, {
+          Location: "/",
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+          "Set-Cookie":
+            "mobilePair=" + pairingKey + "; Path=/; HttpOnly; SameSite=Strict",
+        });
+        res.end();
+        return;
+      }
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        ensure(
+          cookies.mobilePair === pairingKey,
+          "로그인과 주문을 이용하려면 PC에서 모바일 미리보기 QR을 스캔해 주세요.",
+          403,
+        );
+      }
+    }
+    if (path === "/mobile-preview" && req.method === "GET") {
+      ensure(
+        mobileOrigin &&
+          !mobile &&
+          ["127.0.0.1:" + port, "localhost:" + port].includes(
+            req.headers.host || "",
+          ) &&
+          ["127.0.0.1", "::1"].includes(req.socket.remoteAddress || ""),
+        "모바일 미리보기를 PC에서 실행해 주세요.",
+        403,
+      );
+      const pairUrl = mobileOrigin + "/mobile-pair?key=" + pairingKey;
+      const qr = await QRCode.toDataURL(pairUrl, { width: 320, margin: 3 });
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+      });
+      res.end(
+        `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>콘브리오 모바일 미리보기</title><link rel="stylesheet" href="/shop.css"><main style="max-width:32rem;margin:8vh auto;padding:1.25rem;text-align:center"><img src="/media/wordmark.webp" width="128" alt="콘브리오"><h1>휴대폰으로 미리보기</h1><p>PC와 같은 공유기의 Wi-Fi에 연결한 뒤 카메라로 QR을 스캔하세요. 로그인과 주문까지 시연할 수 있습니다.</p><img src="${qr}" width="260" height="260" alt="휴대폰 연결 QR"><p><a href="${esc(pairUrl)}">휴대폰 연결 링크</a></p><p>둘러보기 주소 · <a href="${esc(mobileOrigin)}">${esc(mobileOrigin)}</a></p></main></html>`,
+      );
+      return;
+    }
     if (path === "/health" && req.method === "GET") {
       reply(res, 200, {
         service: "conbrio",
         mode: demo ? "demo" : "production",
         pid: process.pid,
+        mobileOrigin,
       });
       return;
     }
@@ -117,8 +179,12 @@ const server = createServer(async (req, res) => {
       );
       res.setHeader("Connection", "close");
       reply(res, 200, { stopping: true });
+      mobileServer?.close();
       server.close(() => process.exit(0));
-      setTimeout(() => server.closeAllConnections(), 400).unref();
+      setTimeout(() => {
+        server.closeAllConnections();
+        mobileServer?.closeAllConnections();
+      }, 400).unref();
       return;
     }
     const user = getUser(cookies.sid || "");
@@ -392,7 +458,16 @@ const server = createServer(async (req, res) => {
       });
     else res.end();
   }
-});
+}
+const server = createServer(handle);
+const mobileServer = mobileHost ? createServer(handle) : undefined;
+if (mobileServer) {
+  mobileServer.on("error", (e) => {
+    console.error("모바일 미리보기 시작 실패", e.message);
+    process.exit(1);
+  });
+  mobileServer.listen(port, mobileHost);
+}
 server.on("error", (e) => {
   console.error("서버 시작 실패", e.message);
   process.exit(1);
