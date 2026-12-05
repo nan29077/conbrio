@@ -183,3 +183,17 @@ export function deleteBroadcast(user: Row, input: Row) {
   run("DELETE FROM broadcasts WHERE id=?", show.id);
   return {};
 }
+/**
+ * 라이브 영상 시청 자격: 카카오·네이버 간편로그인으로 들어온 회원. 운영 계정은 언제나 볼 수 있다.
+ * 자격이 없으면 재생 주소를 보내지 않는다(화면에서 가리는 것만으로는 주소가 새어 나간다).
+ */
+export function socialMember(user: Row | undefined) {
+  if (!user) return false;
+  if (["admin", "owner"].includes(user.role)) return true;
+  return !!one("SELECT 1 FROM socialIdentities WHERE userId=?", user.id);
+}
+export function watchView(b: Row, canWatch: boolean) {
+  if (canWatch) return { ...b, watch: true };
+  const { video: _v, playbackUrl: _p, vodUrl: _o, ...rest } = b;
+  return { ...rest, watch: false };
+}

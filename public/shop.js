@@ -3,6 +3,9 @@ import { nearbyPage, bindNearby } from "./nearby.js";
 import { buildingHome, buildingFloor, buildingNav, floorContext } from "./building.js";
 import { mallPage, bindMall } from "./mall.js";
 import { startLiveDock } from "./live-dock.js";
+import { watchGate } from "./live-gate.js";
+import { lobbyMarkup } from "./live-lobby.js";
+import { showOnboard, closeOnboard } from "./onboard.js";
 import { loginGallery, bindLoginGallery } from "./login-gallery.js";
 import { buyerAppeal, buyerExtras } from "./appeal.js";
 import { kindChips } from "./kinds.js";
@@ -676,7 +679,7 @@ function productDetail(id) {
     `<div class="two-col"><div class="stack"><img class="detail-img" src="${imageUrl(p.image)}" alt="${esc(p.name)}"><div class="panel stack"><h2>상품 안내</h2><p>${esc(p.description || p.name + " " + p.unit)}</p><p class="meta">구성 · ${esc(p.unit)}<br>마감 · ${timeLabel(p.deadline)}<br>픽업 장소 · ${esc(store().address)}<br>수령 가능 시간 · ${esc(store().hours)}</p></div>${comparisonPanel(p)}</div><aside class="panel stack"><p class="kicker">${p.category === "regular" ? "상시 상품" : "오늘의 공동구매"}</p><h2>${esc(p.name)}</h2><p>${esc(p.unit)} · 잔여 ${Number(p.stock)}개</p><div class="price"><strong>${money(p.price)}</strong> <small>${productPriceLabel(p)}</small></div>${optionLinks(p)}${buyForm(p)}<div class="actions">${wishButton(p, true)}${btn(icon("share", 16) + "상품 공유", "share")}</div>${b ? link("관련 방송 보기", "live/" + b.id) : ""}</aside></div>`,
   );
 }
-function livePage(id) {
+function livePage(id, view = "") {
   const b = findBroadcast(id) || bestBroadcast();
   if (!b)
     return page(
@@ -684,6 +687,9 @@ function livePage(id) {
       "방송 일정과 다시보기를 확인하세요.",
       empty("이 점포의 방송이 아직 없습니다."),
     );
+  // 대문: #live/<id>. 송출 화면은 #live/<id>/watch, 영상 자격이 없으면 대문 위에 간편로그인 시트를 연다.
+  if (b && (view !== "watch" || b.watch === false))
+    return lobbyMarkup({ b, data, esc, money, imageUrl, timeLabel, dateLabel, stateName, store, streamMarkup, cartCount: quantity(), sheet: view === "watch" });
   // 송출 화면: 셀러브릭스 PC·모바일 라이브 화면 구성을 콘브리오 디자인으로 (public/live-watch.js)
   return watchMarkup({
     b,
@@ -697,7 +703,8 @@ function livePage(id) {
     dateLabel,
     stateName,
     store,
-    streamMarkup,
+    // 간편로그인 회원이 아니면 서버가 재생 주소를 보내지 않는다(b.watch === false). 영상 자리에 로그인 안내를 둔다.
+    streamMarkup: b.watch === false ? () => watchGate(b, { esc, imageUrl, user: data.user }) : streamMarkup,
     cartCount: quantity(),
     composer: chatComposer(b),
   });
@@ -1040,6 +1047,8 @@ function myPage() {
 }
 
 let afterLogin = "",
+  // 가맹점이 배포한 쿠폰·추천 링크(?store=…&coupon|invite|ref=…)로 바로 들어오면 그 가맹점에 바로 소속시킨다.
+  linkStore = params.get("store") && ["coupon", "invite", "ref"].some((k) => params.has(k)) ? params.get("store") : "",
   extraDate = "",
   freshAt = 0;
 function openStores(favorite = false) {
@@ -1191,12 +1200,50 @@ async function loginDone(guest, sid) {
   if (data.user.role !== "customer") return go("ops");
   return continueBuyer();
 }
+// 간편로그인 첫 진입 시트(이용 동의 → 프로필 설정). 뒤에는 보던 화면이 그대로 보인다.
+function onboardStep() {
+  const u = data.user;
+  if (u?.role !== "customer") return "";
+  return u.needsConsent ? "consent" : u.needsProfile ? "profile" : "";
+}
+function openOnboard(step) {
+  const linked = mallId || linkStore || ((data.entryStores || []).length === 1 ? data.entryStores[0] : "");
+  const s = (linked && data.stores.find((x) => x.id === linked)) || (data.user.needsPickup ? null : store());
+  showOnboard(step, {
+    user: data.user,
+    esc,
+    storeName: s?.name || "",
+    linked: !!linked,
+    action,
+    done: async () => {
+      await loadState();
+      await continueBuyer();
+    },
+    logout: () => {
+      const el = document.createElement("button");
+      el.dataset.shop = "logout";
+      return guarded(() => handleClick(el), el);
+    },
+  });
+}
+function enforceConsent() {
+  if (data.user?.needsConsent) openOnboard("consent");
+  else if (document.querySelector('[data-onb="consent"]')) closeOnboard();
+}
 async function continueBuyer() {
-  if (data.user.needsProfile) return go("buyer-profile");
+  const step = onboardStep();
+  if (step) {
+    // 시트 뒤에 보일 화면을 먼저 그린다.
+    if (!["mall", "live", "home", "shop"].includes(pagePart())) go(mallId ? "mall" : linkStore ? "home" : afterLogin || "home");
+    return openOnboard(step);
+  }
   if (data.user.needsPickup) {
-    if (!mallId && params.get("catalog")==="mall-stores") return go("mall-stores");
-    if (!mallId || !data.mall) return go("choose-store");
-    await action("choosePickup",{storeId:mallId});
+    const allowed = data.entryStores || [];
+    // 링크·QR로 들어온 가맹점이 하나뿐이면 고를 필요 없이 그 가맹점에 소속시킨다.
+    const linked = mallId && data.mall ? mallId : linkStore && allowed.includes(linkStore) ? linkStore : allowed.length === 1 ? allowed[0] : "";
+    if (!linked && !mallId && params.get("catalog")==="mall-stores") return go("mall-stores");
+    if (!linked) return go("choose-store");
+    await action("choosePickup",{storeId:linked});
     await loadState();
   }
   const next=afterLogin || (mallId ? "mall" : params.get("catalog")==="mall-stores" ? "mall-stores" : "my");
@@ -1427,13 +1474,24 @@ async function handleClick(el) {
       return openProfile();
     case "social-login": {
       if (data.socialLogin?.[el.dataset.provider]) {
-        sessionStorage.setItem("conbrio:social-return",JSON.stringify({ next:afterLogin,storeId:data.storeId,mall:mallId,coupon:mallCode,directory:params.get("catalog")==="mall-stores" }));
+        sessionStorage.setItem("conbrio:social-return",JSON.stringify({ next:afterLogin||route,storeId:data.storeId,mall:mallId,coupon:mallCode,link:linkStore,directory:params.get("catalog")==="mall-stores" }));
         location.assign("/auth/"+el.dataset.provider+"/start");
         return;
       }
       const provider = el.dataset.provider === "kakao" ? "카카오" : "네이버";
+      // 시연 환경: 앱 연결 키가 없어도 같은 흐름을 체험한다(서버 socialDemo, 시연 환경에서만 열림).
+      if (data.demo)
+        return modal(provider + " 간편로그인", `<p>시연 환경이라 실제 ${provider} 대신 시연 계정으로 간편로그인합니다. 실제 운영에서는 ${provider} 로그인 화면으로 넘어갑니다.</p><div class="actions"><button type="button" class="btn primary" data-shop="social-demo" data-provider="${esc(el.dataset.provider)}">시연 ${provider} 간편로그인으로 계속</button></div>`);
       modal(provider + " 간편로그인", '<p>이 사이트에는 아직 '+provider+' 앱 연결 설정이 없습니다.</p><div class="actions">'+link("아이디로 로그인","login")+link("회원가입","login/register")+'</div>');
       return;
+    }
+    case "social-demo": {
+      await action("socialDemo", { provider: el.dataset.provider });
+      closeModal();
+      toast((el.dataset.provider === "naver" ? "네이버" : "카카오") + " 간편로그인으로 들어왔어요.");
+      afterLogin = afterLogin || (["login", "entry"].includes(pagePart()) ? "" : route);
+      await loadState();
+      return continueBuyer();
     }
     case "partner-contact":
       modal("어떤 도움이 필요하세요?", `<div class="contact-choices">
@@ -1836,10 +1894,11 @@ async function render() {
     sessionStorage.removeItem("conbrio:social-return");
     if (!data.user) return go("login/retry");
     afterLogin = context.next || "";
+    if (context.link) linkStore = context.link;
     if (context.storeId) mergeGuest(read(cartKey("guest",context.storeId),[]),context.storeId);
     return continueBuyer();
   }
-  if (part==="mall" && data.mall && data.user?.role==="customer" && (data.user.needsPickup || data.user.needsProfile))
+  if (part==="mall" && data.mall && data.user?.role==="customer" && (data.user.needsPickup || data.user.needsProfile) && !document.querySelector("[data-onb]"))
     return continueBuyer();
   if (part === "entry") {
     if (mallId) return location.replace("/");
@@ -1966,7 +2025,7 @@ async function render() {
       body = productDetail(decodeURIComponent(arg || ""));
       break;
     case "live":
-      body = livePage(decodeURIComponent(arg || ""));
+      body = livePage(decodeURIComponent(arg || ""), route.split("/")[2] || "");
       break;
     case "cart":
       body = cartScreen();
@@ -2034,6 +2093,7 @@ async function refresh() {
     if (rev !== serial) return;
     applyState(response);
     await render();
+    enforceConsent();
   } catch (e) {
     if (rev !== serial) return;
     if (root.childElementCount) {
@@ -2107,6 +2167,12 @@ startLiveDock({
     const el = document.createElement("button");
     el.dataset.shop = "quick";
     el.dataset.id = id;
+    return guarded(() => handleClick(el), el);
+  },
+  socialLogin: (provider) => {
+    const el = document.createElement("button");
+    el.dataset.shop = "social-login";
+    el.dataset.provider = provider;
     return guarded(() => handleClick(el), el);
   },
 });

@@ -2,6 +2,7 @@
 // 페이지를 다시 그려도(#app 교체) 재생이 끊기지 않도록 #app 밖(body)에 따로 둔다.
 // 화면 전환 뒤 상태는 #app 변경을 지켜보며 맞춘다. 가맹점 경유 고객이 아니면(data.gate) 띄우지 않는다.
 const SHOW_ON = new Set(["home", "mall", "shop", "floor", "product", "regular", "search", "extra", "cart", "wish", "stores", "orders", "my", "inbox", "help", "contact", "choose-store", "mall-stores"]);
+import { watchGate } from "./live-gate.js";
 const POS_KEY = "conbrio:live-dock-pos";
 const STATE = { live: "LIVE", paused: "잠시 멈춤", scheduled: "방송 예정", rehearsal: "방송 준비", vod: "다시보기", ended: "방송 종료", processing: "다시보기 준비" };
 
@@ -40,6 +41,8 @@ function source(b) {
 
 function videoMarkup(b) {
   const { esc, imageUrl } = ctx;
+  // 간편로그인 회원이 아니면 재생 주소가 없다. 로그인 안내를 보여준다.
+  if (b.watch === false) return watchGate(b, { esc, imageUrl, user: ctx.data().user }, "data-ld");
   const poster = imageUrl(b.image, "/media/live.webp");
   const url = source(b);
   const hls = url.toLowerCase().endsWith(".m3u8");
@@ -67,12 +70,12 @@ function productRow(b) {
 function panelMarkup(b) {
   const { esc } = ctx;
   const on = b.state === "live";
-  return `<div class="ld-panel" role="dialog" aria-label="라이브 미니 플레이어" data-state="${esc(b.state)}">
+  return `<div class="ld-panel" role="dialog" aria-label="라이브 미니 플레이어" data-state="${esc(b.state)}" data-watch="${b.watch === false ? "no" : "yes"}">
     <header class="ld-head" data-ld-drag><span class="ld-state ${on ? "on" : ""}">${on ? "● " : ""}${esc(STATE[b.state] || b.state)}</span><strong>${esc(b.title)}</strong>
-      <a class="ld-icon" href="#live/${encodeURIComponent(b.id)}" data-ld="expand" aria-label="라이브 크게 보기" title="크게 보기">⤢</a><button type="button" class="ld-icon" data-ld="close" aria-label="미니 플레이어 닫기" title="닫기">✕</button></header>
+      <a class="ld-icon" href="#live/${encodeURIComponent(b.id)}${b.watch === false ? "" : "/watch"}" data-ld="expand" aria-label="라이브 크게 보기" title="크게 보기">⤢</a><button type="button" class="ld-icon" data-ld="close" aria-label="미니 플레이어 닫기" title="닫기">✕</button></header>
     <div class="ld-screen">${videoMarkup(b)}</div>
     ${productRow(b)}
-    <a class="ld-watch" href="#live/${encodeURIComponent(b.id)}" data-ld="expand">${on ? "라이브 크게 보고 채팅하기" : ["vod"].includes(b.state) ? "다시보기 크게 보기" : "방송 안내·알림 신청"}</a>
+    <a class="ld-watch" href="#live/${encodeURIComponent(b.id)}${b.watch === false ? "" : "/watch"}" data-ld="expand">${on ? "라이브 크게 보고 채팅하기" : ["vod"].includes(b.state) ? "다시보기 크게 보기" : "방송 안내·알림 신청"}</a>
   </div>`;
 }
 
@@ -135,7 +138,7 @@ function refreshPanel(b) {
   const panel = host.querySelector(".ld-panel");
   if (!panel) return render(b);
   const screenState = panel.dataset.state;
-  if (screenState && screenState !== b.state) {
+  if ((screenState && screenState !== b.state) || panel.dataset.watch !== (b.watch === false ? "no" : "yes")) {
     open(b);
     return;
   }
@@ -235,6 +238,7 @@ export function startLiveDock(c) {
       el.setAttribute("aria-label", muted ? "소리 켜기" : "소리 끄기");
       el.textContent = muted ? "🔇" : "🔊";
     } else if (act === "quick") ctx.quick(el.dataset.id);
+    else if (act === "social-login") ctx.socialLogin(el.dataset.provider);
     // expand: 링크 그대로 #live/id로 이동한다. 이동 뒤 sync가 미니 플레이어를 닫는다.
   });
   const app = document.getElementById("app");

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { addUser, atomic, one, run } from "./db.ts";
 import { issueSession, sha } from "./actions.ts";
 import { ensure } from "./model.ts";
+import { rememberSocialContact } from "./onboard.ts";
 
 const providers = {
   kakao: { authorize:"https://kauth.kakao.com/oauth/authorize", token:"https://kauth.kakao.com/oauth/token", profile:"https://kapi.kakao.com/v2/user/me" },
@@ -45,6 +46,19 @@ export async function completeSocial(provider: Provider, callback: string, query
   ensure((typeof raw==="string" && raw.length>0 && raw.length<=255)||(typeof raw==="number" && Number.isSafeInteger(raw) && raw>0),"회원 식별 정보를 확인할 수 없습니다.",401);
   const subject=String(raw);
   const nickname=provider==="naver"?body.response?.nickname:body.kakao_account?.profile?.nickname;
+  // 배송지·연락처 기본값: 카카오는 배송지 API와 전화번호, 네이버는 휴대전화(네이버 로그인은 주소를 주지 않는다).
+  const phone=provider==="naver"?body.response?.mobile:body.kakao_account?.phone_number;
+  let address="";
+  if(provider==="kakao"){
+    try{
+      const shipping=await request("https://kapi.kakao.com/v1/user/shipping_address",{headers:{Authorization:"Bearer "+access},signal:AbortSignal.timeout(6000),redirect:"error"});
+      if(shipping.ok){
+        const list=(await shipping.json()).shipping_addresses || [];
+        const pick=list.find((a:any)=>a.is_default) || list[0];
+        if(pick)address=[pick.base_address,pick.detail_address].filter(Boolean).join(" ");
+      }
+    }catch{}
+  }
   return atomic(()=>{
     let uid=one("SELECT userId FROM socialIdentities WHERE provider=? AND subject=?",provider,subject)?.userId;
     if(!uid){
@@ -53,6 +67,7 @@ export async function completeSocial(provider: Provider, callback: string, query
       run("INSERT INTO socialIdentities VALUES(?,?,?)",provider,subject,uid);
       run("UPDATE users SET needsPickup=1 WHERE id=?",uid);
     }
+    rememberSocialContact(uid,{phone,address});
     return issueSession(uid,oldToken);
   });
 }

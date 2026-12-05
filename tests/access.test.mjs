@@ -126,3 +126,82 @@ test("방송 전 회차 삭제", async (t) => {
   await owner.act("login", { role: "owner" });
   await owner.act("broadcastDelete", { broadcastId: "archive" }, 403);
 });
+
+test("라이브: 일반 회원도 라이브 특가, 영상은 간편로그인 회원만", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const c = browser(f.base);
+  await c.visit("/?store=unjeong&source=storeqr");
+  let s = await c.state();
+  const live = s.broadcasts.find((b) => b.state === "live");
+  assert.ok(live, "생방송 회차");
+  // 비로그인: 영상 주소 없음, 정상가
+  assert.equal(live.watch, false);
+  assert.equal("video" in live || "playbackUrl" in live || "vodUrl" in live, false);
+  const pid = live.productIds[0];
+  assert.equal(s.products.find((p) => p.id === pid).priceType, "regular");
+  // 아이디로 로그인한 일반 회원: 라이브 특가는 받지만 영상은 아직 못 본다
+  await c.act("login", { role: "customer" });
+  s = await c.state();
+  assert.equal(s.products.find((p) => p.id === pid).priceType, "live");
+  assert.equal(s.broadcasts.find((b) => b.id === live.id).watch, false);
+  // 간편로그인(시연)을 연결하면 영상 주소가 열린다
+  await c.act("socialDemo", { provider: "kakao" });
+  s = await c.state();
+  const opened = s.broadcasts.find((b) => b.id === live.id);
+  assert.equal(opened.watch, true);
+  assert.ok(opened.video || opened.playbackUrl);
+  // 처음 온 고객도 간편로그인으로 바로 가입·시청
+  const fresh = browser(f.base);
+  await fresh.visit("/?store=unjeong&source=storeqr");
+  await fresh.act("socialDemo", { provider: "naver" });
+  const fs = await fresh.state();
+  assert.equal(fs.user.role, "customer");
+  assert.equal(fs.storeId, "unjeong");
+  assert.equal(fs.broadcasts.find((b) => b.id === live.id).watch, true);
+});
+
+test("쿠폰·추천 링크 간편로그인: 이용 동의 → 프로필(배송지 기본값) → 링크 가맹점 바로 소속", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const c = browser(f.base);
+  await c.visit("/?store=garam&source=referral&invite=GARAM-VIP");
+  await c.act("socialDemo", { provider: "kakao" });
+  let s = await c.state();
+  assert.equal(s.user.needsConsent, true);
+  assert.equal(s.user.needsProfile, true);
+  assert.equal(s.user.provider, "kakao");
+  assert.match(s.user.socialAddress, /카카오/);
+  assert.equal(s.user.phone, "01055501234");
+  assert.deepEqual(s.entryStores, ["garam"]);
+  // 필수 약관 없이 시작할 수 없다.
+  await c.act("buyerConsent", { terms: true, privacy: false, marketing: false }, 400);
+  await c.act("buyerConsent", { terms: true, privacy: true, marketing: true });
+  s = await c.state();
+  assert.equal(s.user.needsConsent, false);
+  // 프로필 저장 전에는 가맹점 소속을 확정할 수 없다.
+  await c.act("choosePickup", { storeId: "garam" }, 400);
+  await c.act("buyerSetup", { name: "가람마을 1234", phone: "010-2222-3333", address: s.user.socialAddress, addressDetail: "101동 1001호", recommender: "산내 이웃" });
+  s = await c.state();
+  assert.equal(s.user.needsProfile, false);
+  assert.equal(s.user.name, "가람마을 1234");
+  assert.match(s.user.address, /101동 1001호$/);
+  await c.act("choosePickup", { storeId: "garam" });
+  s = await c.state();
+  assert.equal(s.user.needsPickup, false);
+  assert.equal(s.user.favoriteStore, "garam");
+});
+
+test("프로필 설정은 '다음에'로 미룰 수 있다", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const c = browser(f.base);
+  await c.visit("/?store=unjeong&source=referral&invite=SANNAE-VIP");
+  await c.act("socialDemo", { provider: "naver" });
+  await c.act("buyerConsent", { terms: true, privacy: true, marketing: false });
+  await c.act("buyerLater");
+  const s = await c.state();
+  assert.equal(s.user.needsProfile, false);
+  assert.match(s.user.socialAddress, /네이버/);
+  await c.act("choosePickup", { storeId: "unjeong" });
+});

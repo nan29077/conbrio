@@ -13,6 +13,8 @@ import { AppError, brand, state, ensure, orderList } from "./model.ts";
 import { mallAccess, publicMall, siteAppearance } from "./mall.ts";
 import { defaultFont, findFont } from "./fonts.ts";
 import { chatList, createLead } from "./community.ts";
+import { onboardAction } from "./onboard.ts";
+import { demoSocialLogin } from "./live-access.ts";
 import { allowedStores, entryStore as enteredStore } from "./access.ts";
 import { drainScheduled } from "./messages.ts";
 import { deliverStoreTalk } from "./store-talk.ts";
@@ -253,13 +255,24 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       const b = await body(req);
       if (b.action === "choosePickup") {
         ensure(user?.role==="customer","구매 회원 로그인이 필요합니다.",401);
-        ensure(user.address || !one("SELECT 1 FROM socialIdentities WHERE userId=?",user.id),"먼저 구매자 프로필을 저장해 주세요.");
+        ensure(user.address || user.profileLater || !one("SELECT 1 FROM socialIdentities WHERE userId=?",user.id),"먼저 구매자 프로필을 저장해 주세요.");
         ensure(typeof b.storeId==="string" && one("SELECT id FROM stores WHERE id=?",b.storeId),"가맹점을 확인해 주세요.");
         // 가맹점 링크·QR·초대 코드로 들어온 점포만 고를 수 있다.
         ensure(allowedStores(user,cookies).includes(b.storeId),"가맹점에서 받은 링크나 QR, 초대 코드로 들어온 점포만 선택할 수 있어요.",403);
         run("UPDATE users SET favoriteStore=?,preferredPickup=?,needsPickup=0 WHERE id=?",b.storeId,b.storeId,user.id);
         res.setHeader("Set-Cookie",cookie("entry",b.storeId,7776000));
         reply(res,200,{ok:true});return;
+      }
+      if (["buyerConsent", "buyerSetup", "buyerLater"].includes(b.action)) {
+        reply(res, 200, { ok: true, ...atomic(() => onboardAction(user, b)) });
+        return;
+      }
+      if (b.action === "socialDemo") {
+        // 시연용 카카오·네이버 간편로그인(앱 연결 키가 없을 때). 실제 키가 있으면 /auth/<provider>/start 를 쓴다.
+        const session = atomic(() => demoSocialLogin(b, cookies.sid || "", cookies.entry || cookies.refStore || ""));
+        res.setHeader("Set-Cookie", cookie("sid", session.token, 2592000));
+        reply(res, 200, { ok: true });
+        return;
       }
       if (["login", "signin", "signup", "logout"].includes(b.action)) {
         const session = atomic(() =>

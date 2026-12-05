@@ -41,6 +41,9 @@ test("본사 스트리밍 설정, 소개 상품 지정과 VOD 공개 조건", as
   await admin.act("broadcastFeature", { broadcastId: "today", productId: "2" }, 400);
   await admin.act("broadcastFeature", { broadcastId: "today", productId: "1" });
   await admin.act("broadcastState", { broadcastId: "today", state: "live" });
+  // 영상 주소는 카카오·네이버 간편로그인 회원에게만 보낸다.
+  assert.equal("playbackUrl" in (await guest.state()).broadcasts.find((b) => b.id === "today"), false);
+  await guest.act("socialDemo", { provider: "kakao" });
   const getShow = async () => (await guest.state()).broadcasts.find((b) => b.id === "today");
   assert.equal((await getShow()).playbackUrl, playbackUrl);
   assert.equal((await getShow()).featuredProduct, "1");
@@ -131,7 +134,8 @@ test("점포별 콘브리오몰 공개, 가격 계층, 권한과 이미지 설�
     items: [{ productId: "1", date: live.date, quantity: 1, price: live.price }],
   };
   assert.equal((await buyer.act("quote", order)).total, live.price);
-  await buyer.act("quote", { ...order, accessCode: "wrong" }, 409);
+  // 라이브 특가는 방송 중 로그인한 회원 누구나 받는다(할인 코드가 틀려도).
+  assert.equal((await buyer.act("quote", { ...order, accessCode: "wrong" })).total, live.price);
   await buyer.act("quote", { ...order, coupon: "PICK500" }, 400);
   await admin.act("broadcastState", { broadcastId: "today", state: "ended" });
   await buyer.act("checkout", { ...order, key: "stale-mall-live" }, 409);

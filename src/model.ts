@@ -1,4 +1,5 @@
-import { memberPrice } from "./access.ts";
+import { memberPrice, socialMember, watchView } from "./access.ts";
+import { onboardView } from "./onboard.ts";
 import { rows, one, run, demo, type Row, now, day, productKinds } from "./db.ts";
 import { talkOverview } from "./store-talk.ts";
 import {
@@ -131,8 +132,10 @@ export function sale(
     )
     .sort((a, b) => (a.offer?.price ?? p.live) - (b.offer?.price ?? p.live))[0];
   const show = current?.show;
-  const type =
-    (mallEligible ?? memberOk ?? !!user?.invited) ? (show ? "live" : "member") : "regular";
+  // 라이브 특가: 방송 중에는 로그인한 회원 누구나(일반 회원 포함) 받는다.
+  // 회원 공구가(할인가)는 쿠폰·추천 링크로 들어온 고객이나 초대 회원만 받는다.
+  const eligible = mallEligible ?? memberOk ?? !!user?.invited;
+  const type = show && (eligible || !!user) ? "live" : eligible ? "member" : "regular";
   return {
     price: type === "live" ? (current?.offer?.price ?? p.live) : p[type],
     priceType: type,
@@ -443,7 +446,7 @@ export function state(
     demo,
     user: user ? { ...memberView(user), username: user.username || null,
       address:user.address, phone:user.phone?.includes("*") ? "" : user.phone,
-      needsProfile:!user.address && !!one("SELECT 1 FROM socialIdentities WHERE userId=?",user.id) } : null,
+      ...onboardView(user) } : null,
     stores,
     storeId: sid,
     gate,
@@ -455,11 +458,13 @@ export function state(
         ? shows
         : gate
           ? []
-          : shows.filter(
-            (b) =>
-              b.storeIds.includes(ops ? user!.storeId : sid) &&
-              b.state !== "rehearsal",
-          ),
+          : shows
+              .filter(
+                (b) =>
+                  b.storeIds.includes(ops ? user!.storeId : sid) &&
+                  b.state !== "rehearsal",
+              )
+              .map((b) => watchView(b, socialMember(user))),
     orders: user ? orderList("o.userId=?", user.id) : [],
     refunds,
     tickets: user ? rows("SELECT * FROM tickets WHERE userId=?", user.id) : [],
