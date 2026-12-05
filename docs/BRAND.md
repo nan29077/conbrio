@@ -46,3 +46,9 @@ Codex 내장 ImageGen으로 영문 로고와 아래 다섯 미디어 원본을 �
 ### 프로필
 
 > A perfectly aligned uniform sprite sheet of THIRTY different cute Korean grocery club mascot portraits. EXACT six columns, five rows; equally sized cells with each character centered in its cell, no gaps or lines, full bleed pastel ivory backgrounds. Broad flat gouache with forest green ink outlines, tiny dot eyes, round cheeks. Row 1 rabbit, bear, cat, dog, fox, chick. Row 2 strawberry, orange, tomato, blueberry, peach, pear. Row 3 carrot, broccoli, mushroom, cabbage, corn, pumpkin. Row 4 basket, watering can, loaf, teacup, milk carton, tote bag. Row 5 raccoon, duck, frog, penguin, mouse, lamb. Every character distinct full face easily legible when small. No text, borders or numbers. Landscape canvas 6:5.
+
+## 가맹점과 구매자 첫 화면
+
+PC 가맹점 사진은 동네 가게 문을 여는 점주(`partner-desktop.webp`), 구매자 사진은 과일을 고르는 고객(`buyer-desktop.webp`)이다. 모바일에서는 픽업 상품을 준비하는 점주(`partner-mobile.webp`)와 부엌에서 장바구니를 푸는 손(`buyer-mobile.webp`)으로 장면을 바꾼다. 네 장 모두 따로 생성한 사진이다. 작은 화면에서는 원본 비율로 전체 장면을 보여준다.
+
+가맹 안내의 본사 방송에는 카메라 앞에서 딸기 단면을 보여주는 진행자(`hq-studio.webp`), 발주·입고에는 상품을 나누어 포장하는 장면(`order-packing.webp`)을 생성해 사용했다. 실제 인물이나 가맹점의 기록 사진으로 소개하지 않는다.

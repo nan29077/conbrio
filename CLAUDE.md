@@ -5,7 +5,7 @@
 ## 시작할 때
 
 1. `git status --short --branch`로 다른 작업자의 변경을 확인한다. `README.md`의 배치 파일 또는 `npm ci`, `npm run dev`로 실행한다.
-2. 고객·점주·본사 진입점은 모두 `/#login`이다. 고객 화면은 해시 경로, 운영 메뉴는 `/#ops/<메뉴>`를 쓴다.
+2. `/`는 가맹점·구매자 선택, `/#franchise`는 가맹 안내, `/#home`은 구매자 홈이다. 신청 폼은 `/#partner-inquiry`에서 본사 문의로 접수한다. 점포·상품·방송 공유 링크는 선택 화면을 거치지 않는다. 고객·점주·본사 로그인 진입점은 모두 `/#login`이다. 고객 화면은 해시 경로, 운영 메뉴는 `/#ops/<메뉴>`를 쓴다.
 3. `npm run typecheck`, `npm test`, `npm run test:browser`를 실행한다. 표준 개발 서버는 Node 24의 TypeScript 실행 및 내장 SQLite를 사용한다. 브라우저 코드는 ES 모듈이다.
 4. 샘플 판매 마감은 시연 DB 최초 생성일 기준이다. 장기 시연에서 회차가 마감되면 본사에서 새 회차·수령일을 등록한다. 빈 시연 환경이 필요하면 기존 DB를 보관하고 `CONBRIO_DB`에 새 경로를 설정한다.
 
@@ -20,6 +20,7 @@
 | `src/commerce.ts` | 견적·결제 멱등성, 재고와 회차 한도, 수령 묶음, 공급사 발주, 입고 대조·환불·정산 |
 | `src/messages.ts` | 목적별 대상 선정, 수신 가능 여부, 시연 발송, 재시도, 예약 시점 재확인 |
 | `public/shop.js`, `public/shop.css` | 고객몰·방송·주문·프로필, 장바구니 재확인, 공유 및 모바일 탐색 |
+| `public/portal.js`, `public/portal.css` | PC·모바일 진입 화면, 가맹 소개와 상담, 좌측 메뉴와 하단 버튼 배치 |
 | `public/ops.js`, `public/ops.css` | 점주·본사 사이드바, 모바일 카드, 상품·발주·입고·정산·메시지 폼 |
 | `scripts/preview.ps1` | Windows 시작·종료 배치의 공통 구현, 프로세스 확인 및 종료 토큰 |
 | `tests/flow.test.mjs`, `tests/browser.mjs` | 임시 DB 통합 시나리오, 실제 브라우저 구매·QR·방송 재생·화면 폭 검증 |

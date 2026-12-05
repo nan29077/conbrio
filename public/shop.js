@@ -1,4 +1,12 @@
 import { requestKey } from "./request-key.js";
+import {
+  entrance,
+  franchise,
+  franchiseNav,
+  inquiryPage,
+  menuButton,
+  openChapter,
+} from "./portal.js";
 const root = document.querySelector("#app");
 const dialog = document.querySelector("#dialog");
 const toastBox = document.querySelector("#toast");
@@ -126,10 +134,17 @@ function closeModal() {
 function modal(title, html) {
   if (dialog.open) dialog.close();
   dialog.className = "shop-dialog";
-  dialog.innerHTML = `<div class="dialog-head"><h2>${esc(title)}</h2><button class="ib" type="button" data-close-dialog aria-label="닫기">${icon("close")}</button></div><div class="dialog-body">${html}</div>`;
+  dialog.setAttribute("aria-labelledby", "modal-title");
+  dialog.innerHTML = `<div class="dialog-head"><h2 id="modal-title">${esc(title)}</h2><button class="ib" type="button" data-close-dialog aria-label="닫기">${icon("close")}</button></div><div class="dialog-body">${html}</div>`;
   dialog.showModal();
   dialog.querySelector("[data-close-dialog]").onclick = closeModal;
 }
+dialog.addEventListener("close", () => {
+  root.querySelector(".menu-toggle")?.setAttribute("aria-expanded", "false");
+});
+matchMedia("(min-width: 831px)").addEventListener("change", (e) => {
+  if (e.matches && dialog.classList.contains("nav-drawer")) closeModal();
+});
 dialog.addEventListener("click", (e) => {
   if (e.target === dialog) {
     const r = dialog.getBoundingClientRect();
@@ -222,7 +237,7 @@ function brand() {
 }
 function shell(body) {
   const active = pagePart() === "product" ? "shop" : pagePart();
-  return `<div class="shop"><header class="site-head"><div class="wrap head-row">${brand()}<nav class="desk-nav" aria-label="주요 메뉴">${nav(active)}</nav><div class="head-acts"><button class="place" type="button" data-shop="stores" aria-label="내 픽업점 선택">${icon("pin", 16)}<span>${esc(store().name || "픽업점 선택")}</span>${icon("down", 13)}</button><button class="ib" data-shop="search" aria-label="상품 검색">${icon("search")}</button><a class="ib" href="#cart" aria-label="장바구니 ${quantity()}개">${icon("bag")}${quantity() ? `<span class="qty-badge">${quantity()}</span>` : ""}</a><a class="ib account" href="#my" aria-label="마이페이지">${icon("user")}</a></div></div></header><div class="${pagePart() === "home" ? "home-sections" : "wrap main-area"}">${body}</div><footer class="footer"><div class="wrap foot-inner"><div>${brand()}<p>${esc(data.brand.slogan || "함께 담고, 동네에서 만나요.")}</p></div><div>${esc(store().name)} · ${esc(store().hours || "수령 시간은 점포별 안내")}<br><button class="text-link" data-shop="ticket">고객 문의</button> · <button class="text-link" data-shop="share">콘브리오 공유하기</button></div></div></footer><a class="live-shortcut" href="#live" aria-label="본사 라이브 바로가기">${icon("live", 23)}<span>LIVE</span></a><button class="contact" data-shop="ticket" aria-label="문의하기">${icon("chat", 21)}<span>문의하기</span></button><nav class="bottom-nav" aria-label="모바일 메뉴">${nav(active, true)}</nav></div>`;
+  return `<div class="shop"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<nav class="desk-nav" aria-label="주요 메뉴">${nav(active)}</nav><div class="head-acts"><button class="place" type="button" data-shop="stores" aria-label="내 픽업점 선택">${icon("pin", 16)}<span>${esc(store().name || "픽업점 선택")}</span>${icon("down", 13)}</button><button class="ib" data-shop="search" aria-label="상품 검색">${icon("search")}</button><a class="ib" href="#cart" aria-label="장바구니 ${quantity()}개">${icon("bag")}${quantity() ? `<span class="qty-badge">${quantity()}</span>` : ""}</a><a class="ib account" href="#my" aria-label="마이페이지">${icon("user")}</a></div></div></header><div class="${pagePart() === "home" ? "home-sections" : "wrap main-area"}">${body}</div><footer class="footer"><div class="wrap foot-inner"><div>${brand()}<p>${esc(data.brand.slogan || "함께 담고, 동네에서 만나요.")}</p></div><div>${esc(store().name)} · ${esc(store().hours || "수령 시간은 점포별 안내")}<br><button class="text-link" data-shop="ticket">고객 문의</button> · <button class="text-link" data-shop="share">콘브리오 공유하기</button><br><a href="#entry">서비스 선택</a> · <a href="#franchise">가맹점 안내</a></div></div></footer><div class="mobile-dock"><div class="shop-float"><a class="live-shortcut" href="#live" aria-label="본사 라이브 바로가기">${icon("live", 23)}<span>LIVE</span></a><button class="contact" data-shop="ticket" aria-label="문의하기">${icon("chat", 21)}<span>문의하기</span></button></div><nav class="bottom-nav" aria-label="모바일 메뉴">${nav(active, true)}</nav></div></div>`;
 }
 function page(title, lead, body, narrow = false) {
   return `<section class="subpage${narrow ? " narrow" : ""}"><a class="crumb" href="#home">${icon("back", 14)}홈</a><div class="page-head"><h1 class="page-title">${esc(title)}</h1>${lead ? `<p class="page-lead">${esc(lead)}</p>` : ""}</div>${body}</section>`;
@@ -408,7 +423,8 @@ function home() {
   const shelf = extras.length
     ? `<section class="chapter pantry-chapter"><div class="chapter-inner">${sectionTop(next ? "이번 픽업에 더 담기" : "언제나 만나는 상품", next ? dateLabel(next.date) + " · " + store().name : "동네 픽업으로 만나는 상시 상품", more(next ? "픽업·주문" : "상시 상품 전체", next ? "orders" : "regular"))}${grid(extras.slice(0, 4))}</div></section>`
     : "";
-  return hero + market + broadcast + pickup + memberSection + shelf;
+  const shortcuts = `<nav class="buyer-shortcuts" aria-label="내 장보기 바로가기"><a href="#shop">${icon("shop")}<span>오늘의 공구<strong>${daily.length}개 상품</strong></span></a><a href="#live">${icon("live")}<span>본사 라이브<strong>${show ? esc(stateName[show.state]) : "방송 일정"}</strong></span></a><a href="#stores">${icon("pin")}<span>내 픽업점<strong>${esc(store().name || "점포 선택")}</strong></span></a></nav>`;
+  return hero + shortcuts + market + broadcast + pickup + memberSection + shelf;
 }
 
 function listing(kind) {
@@ -859,14 +875,30 @@ async function refreshAfter(name, body, message) {
 async function handleClick(el) {
   const { shop: cmd, id, value } = el.dataset;
   switch (cmd) {
+    case "drawer": {
+      const links = root.querySelector(".partner-site")
+        ? franchiseNav() +
+          '<a href="#partner-inquiry">가맹 상담</a><a href="#home">구매자 홈</a>'
+        : nav(pagePart()) +
+          '<a href="#my">마이페이지</a><a href="#franchise">가맹점 안내</a>';
+      modal(
+        "전체 메뉴",
+        '<nav class="drawer-links">' +
+          links +
+          '<a href="#entry">서비스 선택</a></nav>',
+      );
+      dialog.classList.add("nav-drawer");
+      el.setAttribute("aria-expanded", "true");
+      return;
+    }
+    case "partner-next":
+      return openChapter(id, "smooth");
     case "next-chapter":
-      document
-        .getElementById("market-chapter")
-        ?.scrollIntoView({
-          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "instant"
-            : "smooth",
-        });
+      document.getElementById("market-chapter")?.scrollIntoView({
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
       return;
     case "stores":
       return openStores(el.dataset.favorite === "1");
@@ -1100,6 +1132,13 @@ async function handleForm(form) {
         ),
         "알림 설정을 저장했습니다.",
       );
+    case "partner-inquiry":
+      await action("ticket", {
+        subject: "가맹 상담 · " + get("region"),
+        body: get("body"),
+      });
+      toast("본사에 가맹 상담을 접수했습니다.");
+      return go("my");
     case "ticket": {
       const target = get("target");
       const orderId =
@@ -1206,6 +1245,9 @@ for (const target of [root, dialog]) {
       e.preventDefault();
       return guarded(() => handleClick(el), el);
     }
+    const chapter = e.target.closest('a[href^="#franchise/"]');
+    if (chapter && chapter.hash === location.hash)
+      openChapter(chapter.hash.split("/")[1], "smooth");
     if (target === dialog && e.target.closest('a[href^="#"]')) closeModal();
   });
   target.addEventListener("change", (e) => {
@@ -1278,8 +1320,23 @@ async function render() {
       ? "live/" + encodeURIComponent(params.get("broadcast"))
       : params.get("product")
         ? "product/" + encodeURIComponent(params.get("product"))
-        : "home");
+        : ["store", "invite", "source"].some((key) => params.has(key))
+          ? "home"
+          : "entry");
   const [part, arg] = route.split("/");
+  if (part === "entry") {
+    root.innerHTML = entrance();
+    return;
+  }
+  if (part === "franchise") {
+    if (!root.querySelector(".partner-scroll")) root.innerHTML = franchise();
+    openChapter(arg || "live");
+    return;
+  }
+  if (part === "partner-inquiry") {
+    root.innerHTML = inquiryPage(!!data.user);
+    return;
+  }
   if (part === "ops") {
     if (!data.user || !["owner", "admin"].includes(data.user.role)) {
       root.innerHTML = shell(requireLogin("운영 대시보드"));

@@ -349,14 +349,6 @@
 .ops .op-kpi strong {
   font-variant-numeric: tabular-nums;
 }
-@media (min-width: 1025px) and (min-height: 650px) and (prefers-reduced-motion: no-preference) {
-  html:has(.home-sections) {
-    scroll-snap-type: y proximity;
-  }
-  .chapter {
-    scroll-snap-align: start;
-  }
-}
 @media (max-width: 1100px) {
   .shop {
     --head-h: 112px;
