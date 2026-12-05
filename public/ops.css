@@ -6,10 +6,7 @@
   --ivory: #f7f8f2;
   color: var(--ink);
   background: var(--ivory);
-  font:
-    16px/1.55 "Malgun Gothic",
-    "Apple SD Gothic Neo",
-    sans-serif;
+  font: 16px/1.55 var(--app-font);
   min-height: 100dvh;
   width: 100%;
   text-align: left;

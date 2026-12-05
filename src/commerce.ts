@@ -114,6 +114,7 @@ export function buy(user: Row, input: Row, commit: boolean) {
         a &&
         a.enabled &&
         !a.closed &&
+        p.saleStart <= day() &&
         date >= day() &&
         Date.parse(p.deadline) > Date.now(),
       "마감되었거나 신청할 수 없는 수령일입니다.",

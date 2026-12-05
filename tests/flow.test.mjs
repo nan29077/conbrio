@@ -255,6 +255,23 @@ test("옵션 가격 근거·회차 한도·쿠폰 변경·공급사 정산", asy
       checkedAt: new Date().toISOString(),
     },
   };
+  const future = new Date(Date.now() + 33 * 3600000).toISOString().slice(0, 10);
+  const scheduled = await a.act("product", { ...settings, saleStart: future });
+  assert.equal(
+    (await c.state()).products.find((item) => item.id === scheduled.id).stock,
+    0,
+  );
+  await c.act(
+    "checkout",
+    {
+      storeId: "unjeong",
+      items: [
+        { productId: scheduled.id, date: base.date, price: 6000, quantity: 1 },
+      ],
+      key: "early-checkout",
+    },
+    409,
+  );
   const p = await a.act("product", settings);
   const request = {
     storeId: "unjeong",

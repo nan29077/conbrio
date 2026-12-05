@@ -339,11 +339,14 @@ export function state(user: Row | undefined, requested: string | null) {
           optionName: p.optionName,
           comparison,
           category: p.category,
+          saleStart: p.saleStart,
           image: p.image,
           regular: p.regular,
           ...sale(user, p, sid, shows),
           stock:
-            available.length && Date.parse(p.deadline) > Date.now()
+            available.length &&
+            p.saleStart <= day() &&
+            Date.parse(p.deadline) > Date.now()
               ? a.stock
               : 0,
           date: a.date,

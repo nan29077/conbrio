@@ -39,7 +39,75 @@ try {
     );
     if (w === 1440 || w === 390)
       await page.screenshot({ path: "test-results/home-" + w + ".png" });
+    const positions = await page.evaluate(() => {
+      const live = document
+        .querySelector(".live-shortcut")
+        .getBoundingClientRect();
+      const contact = document
+        .querySelector(".contact")
+        .getBoundingClientRect();
+      const header = document
+        .querySelector(".desk-nav")
+        .getBoundingClientRect();
+      return { stacked: live.bottom <= contact.top, header: header.height };
+    });
+    assert(
+      positions.stacked && positions.header > 0,
+      "상단 메뉴 또는 플로팅 버튼 배치 " + w,
+    );
+    if (w <= 430) {
+      for (const img of await page.locator(".home-sections img").all()) {
+        await img.scrollIntoViewIfNeeded();
+        assert(
+          await img.evaluate(async (image) => {
+            await image.decode();
+            const box = image.getBoundingClientRect();
+            return (
+              Math.abs(
+                box.height -
+                  (box.width * image.naturalHeight) / image.naturalWidth,
+              ) <= 1.5
+            );
+          }),
+          "모바일 홈 이미지 원본 비율 " + w,
+        );
+      }
+      await page.evaluate(() => scrollTo(0, 0));
+    }
   }
+  await page.evaluate(() => document.fonts.ready);
+  assert(
+    await page.evaluate(() =>
+      [...document.fonts].some(
+        (font) => font.family === "Pretendard" && font.status === "loaded",
+      ),
+    ),
+  );
+  for (const [route, title] of [
+    ["shop", "오늘의 공구"],
+    ["stores", "픽업점 찾기"],
+    ["regular", "상시 상품"],
+    ["story", "콘브리오 소개"],
+  ]) {
+    await page.locator('.desk-nav a[href="#' + route + '"]').click();
+    await page
+      .getByRole("heading", { name: title, exact: true, level: 1 })
+      .waitFor();
+  }
+  await page.goto(f.base + "/#shop");
+  await page.getByRole("link", { name: "지난 공구", exact: true }).click();
+  await page.getByRole("heading", { name: "제주 감귤 가족 상자" }).waitFor();
+  assert.equal(
+    await page.locator(".archive-group [data-shop=quick]").count(),
+    0,
+  );
+  await page.getByRole("link", { name: "날짜별 공구", exact: true }).click();
+  await page.getByLabel("공구 판매일 직접 선택").fill("2020-01-02");
+  await page
+    .getByRole("heading", { name: "이 날짜에 등록된 공구가 없습니다." })
+    .waitFor();
+  await page.locator(".live-shortcut").click();
+  await page.locator("video").waitFor();
   await page.goto(f.base + "/#login");
   await page.locator("[data-role=customer]").click();
   await page.locator("form[data-shop-form=invite] input").fill("UNJEONG");

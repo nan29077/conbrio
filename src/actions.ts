@@ -148,6 +148,17 @@ function product(user: Row, b: Row) {
   );
   const deadline = datetime(b.deadline),
     image = b.image || "/media/product-1.webp";
+  const saleStart = dateValue(
+    b.saleStart ??
+      (b.id &&
+        one("SELECT saleStart FROM products WHERE id=?", pid)?.saleStart) ??
+      day(),
+  );
+  ensure(
+    saleStart <=
+      new Date(Date.parse(deadline) + 9 * 3600000).toISOString().slice(0, 10),
+    "판매 시작일은 마감일 이전이어야 합니다.",
+  );
   ensure(
     /^\/media\/[a-zA-Z0-9_.-]+$/.test(image),
     "프로젝트 내 상품 이미지를 선택해 주세요.",
@@ -209,11 +220,12 @@ function product(user: Row, b: Row) {
     });
   }
   run(
-    "UPDATE products SET family=?,optionName=?,unitCost=?,comparison=? WHERE id=?",
+    "UPDATE products SET family=?,optionName=?,unitCost=?,comparison=?,saleStart=? WHERE id=?",
     family,
     optionName,
     unitCost,
     comparison,
+    saleStart,
     pid,
   );
   run("INSERT OR IGNORE INTO suppliers(name) VALUES(?)", str(b.supplier));

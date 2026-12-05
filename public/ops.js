@@ -1467,6 +1467,14 @@ export async function renderOps(root, data, helpers) {
         input("image", p?.image || "/media/product-1.webp"),
       ) +
       field(
+        "판매 시작일 (한국시간)",
+        input(
+          "saleStart",
+          p?.saleStart || fixedKst(new Date().toISOString()).slice(0, 10),
+          "date",
+        ),
+      ) +
+      field(
         "공구 마감 (한국시간)",
         input(
           "deadline",

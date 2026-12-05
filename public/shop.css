@@ -1,3 +1,10 @@
+@font-face {
+  font-family: "Pretendard";
+  src: url("/fonts/PretendardVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 :root {
   color-scheme: light;
   --ink: #203b2a;
@@ -9,8 +16,8 @@
   --line: #dedfd3;
   --coral: #b74630;
   --shadow: 0 12px 36px #21332513;
-  font-family:
-    "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", Arial, sans-serif;
+  --app-font: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-family: var(--app-font);
   color: var(--ink);
   background: var(--paper);
   font-synthesis: none;
@@ -203,7 +210,7 @@ summary:focus-visible {
   border-radius: 50%;
   background: var(--coral);
   color: white;
-  font: 700 11px Arial;
+  font: 700 11px var(--app-font);
   padding: 0 3px;
 }
 .shop .main-area {
@@ -945,9 +952,7 @@ summary:focus-visible {
   color: white;
   box-shadow: var(--shadow);
   border-radius: 12px;
-  font:
-    600 15px/1.45 "Malgun Gothic",
-    sans-serif;
+  font: 600 15px/1.45 var(--app-font);
   pointer-events: none;
   white-space: normal;
   text-align: center;

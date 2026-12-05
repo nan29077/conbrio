@@ -111,6 +111,7 @@ for (const [field, definition] of Object.entries({
   optionName: "TEXT DEFAULT ''",
   unitCost: "INTEGER",
   comparison: "TEXT",
+  saleStart: "TEXT",
 })) {
   if (!rows("PRAGMA table_info(products)").some((c) => c.name === field))
     db.exec("ALTER TABLE products ADD COLUMN " + field + " " + definition);
@@ -239,6 +240,7 @@ if (demo && !one("SELECT id FROM stores"))
         description: desc[i],
         supplier: i < 3 ? "초록들 영농조합" : "운정 농산",
         deadline: day(6) + "T20:00:00+09:00",
+        saleStart: day(),
       });
       run(
         "UPDATE products SET unitCost=? WHERE id=?",
@@ -365,6 +367,7 @@ if (demo && !one("SELECT id FROM products WHERE id='previous-citrus'"))
         "지난 회차에 마감한 가족용 감귤 상자입니다. 다음 공동구매를 신청해 주세요.",
       supplier: "초록들 영농조합",
       deadline: day(-3) + "T18:00:00+09:00",
+      saleStart: day(-4),
     });
     for (const sid of ["unjeong", "garam"])
       insert("allocations", {
@@ -375,3 +378,8 @@ if (demo && !one("SELECT id FROM products WHERE id='previous-citrus'"))
         closed: 1,
       });
   });
+// Older rows have a deadline but no recorded opening day.
+run(
+  "UPDATE products SET saleStart=min(?,date(deadline,'+9 hours')) WHERE saleStart IS NULL",
+  day(),
+);
