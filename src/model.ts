@@ -289,7 +289,12 @@ function dashboard(u: Row) {
     settlements: select("settlements"),
     supplierSettlements: admin ? rows("SELECT * FROM supplierSettlements") : [],
     supplierDetails: admin ? rows("SELECT * FROM suppliers") : [],
-    coupons: admin ? rows("SELECT * FROM coupons") : [],
+    coupons: rows(
+      "SELECT c.*,(SELECT count(*) FROM inviteUses x WHERE x.code=c.code) AS joined,(SELECT count(*) FROM orders o WHERE upper(o.coupon)=c.code) AS used FROM coupons c" +
+        (admin ? "" : " WHERE c.storeId=?") +
+        " ORDER BY c.created DESC,c.code",
+      ...(admin ? [] : [sid]),
+    ),
     leads: admin ? rows("SELECT * FROM leads ORDER BY created DESC") : [],
     templates,
     tickets: select("tickets"),

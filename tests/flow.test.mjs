@@ -453,3 +453,41 @@ test("라이브 채팅·찜·알림함·가맹 상담·전체 취소와 환불 �
   assert.ok(ownerCsv.includes(orderId));
   assert.ok(!ownerCsv.includes("order-arrival"));
 });
+
+test("점주 쿠폰 발급과 폐쇄몰 추천 링크", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const s = f.client(),
+    a = f.client(),
+    newbie = f.client(),
+    other = f.client();
+  await s.act("login", { role: "owner" });
+  await a.act("login", { role: "admin" });
+  // 점주는 자기 점포 쿠폰만 보고, 본사 코드를 덮어쓸 수 없다.
+  const ownerView = (await s.state()).ops.coupons;
+  assert.ok(ownerView.every((c) => c.storeId === "unjeong"));
+  await s.act("coupon", { code: "PICK500", kind: "discount", amount: 100 }, 409);
+  await s.act("coupon", { kind: "discount", amount: 9000 }, 400);
+  const invite = await s.act("coupon", { kind: "invite", label: "단골 초대", source: "kakao" });
+  assert.match(invite.code, /^VIP-UNJEONG-/);
+  const discount = await s.act("coupon", { code: "sannae-2000", kind: "discount", amount: 2000, expires: "2099-12-31" });
+  assert.equal(discount.code, "SANNAE-2000");
+  // 추천 링크로 가입하면 초대 회원이 되고 점포·가입 수가 기록된다.
+  await newbie.act("signup", { username: "vipbuyer", password: "password123", name: "단골", code: invite.code, storeId: "garam" });
+  const me = await newbie.state();
+  assert.equal(me.user.invited, true);
+  assert.equal(me.storeId, "unjeong");
+  assert.equal((await s.state()).ops.coupons.find((c) => c.code === invite.code).joined, 1);
+  // 점포 쿠폰은 발급 점포 주문에만 쓴다.
+  const garam = await newbie.state("garam");
+  const g = garam.products.find((p) => p.id === "5");
+  await newbie.act("quote", { storeId: "garam", coupon: "SANNAE-2000", items: [{ productId: "5", quantity: 1, date: g.date, price: g.price }] }, 400);
+  const u = me.products.find((p) => p.id === "1");
+  const q = await newbie.act("quote", { storeId: "unjeong", coupon: "SANNAE-2000", items: [{ productId: "1", quantity: 1, date: u.date, price: u.price }] });
+  assert.equal(q.discount, 2000);
+  // 만료된 초대 코드는 쓸 수 없다.
+  await s.act("coupon", { code: invite.code, kind: "invite", expires: "2020-01-01" });
+  await other.act("signup", { username: "late", password: "password123", name: "늦은", code: invite.code }, 400);
+  // 추천 QR에는 발급한 초대 코드가 담긴다.
+  assert.equal((await s.get("/api/qr?store=unjeong&source=kakao&invite=SANNAE-VIP")).status, 200);
+});

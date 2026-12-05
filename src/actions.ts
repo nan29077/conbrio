@@ -24,14 +24,29 @@ import { campaign, retry } from "./messages.ts";
 import { communityAction } from "./community.ts";
 
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+/** 유효한 초대 코드이면 코드 정보를, 아니면 false를 돌려준다. */
 function invitation(code: unknown) {
   if (typeof code !== "string") return false;
   const value = code.trim().toUpperCase();
-  return (
-    !!one(
-      "SELECT code FROM coupons WHERE code=? AND kind='invite' AND enabled=1",
-      value,
-    ) || !!one("SELECT id FROM users WHERE referral=? AND disabled=0", value)
+  const coupon = one(
+    "SELECT code,storeId FROM coupons WHERE code=? AND kind='invite' AND enabled=1 AND (expires='' OR expires>=?)",
+    value,
+    day(),
+  );
+  if (coupon) return coupon;
+  const member = one(
+    "SELECT referral AS code,favoriteStore AS storeId FROM users WHERE referral=? AND disabled=0",
+    value,
+  );
+  return member ? { code: member.code, storeId: "" } : false;
+}
+function recordInvite(code: Row, uid: string) {
+  run(
+    "INSERT OR IGNORE INTO inviteUses VALUES(?,?,?,?)",
+    code.code,
+    uid,
+    code.storeId || "",
+    now(),
   );
 }
 export function getUser(token: string) {
@@ -86,8 +101,10 @@ export function authorize(
     } else {
       ensure(!credential, "이미 사용 중인 아이디입니다.", 409);
       const code = b.code?.trim();
-      ensure(!code || invitation(code), "유효한 초대 코드를 확인해 주세요.");
-      const sid = b.storeId || visitorStore || "unjeong";
+      const invited = code ? invitation(code) : false;
+      ensure(!code || invited, "유효한 초대 코드를 확인해 주세요.");
+      const sid =
+        (invited && invited.storeId) || b.storeId || visitorStore || "unjeong";
       ensure(
         one("SELECT id FROM stores WHERE id=?", sid),
         "픽업점을 확인해 주세요.",
@@ -99,7 +116,12 @@ export function authorize(
         !!code,
         source || "direct",
       );
-      run("UPDATE users SET refStore=? WHERE id=?", visitorStore || sid, uid);
+      run(
+        "UPDATE users SET refStore=? WHERE id=?",
+        (invited && invited.storeId) || visitorStore || sid,
+        uid,
+      );
+      if (invited) recordInvite(invited, uid);
       const salt = randomBytes(16).toString("hex");
       insert("credentials", {
         username,
@@ -325,10 +347,15 @@ export function action(user: Row | undefined, b: Row): any {
   const shared = communityAction(user, b);
   if (shared) return shared;
   switch (b.action) {
-    case "invite":
-      ensure(invitation(b.code), "초대 코드가 올바르지 않습니다.");
+    case "invite": {
+      const code = invitation(b.code);
+      ensure(code, "초대 코드가 올바르지 않습니다.");
       run("UPDATE users SET invited=1 WHERE id=?", uid);
+      recordInvite(code, uid);
+      if (code.storeId && !user.favoriteStore)
+        run("UPDATE users SET favoriteStore=? WHERE id=?", code.storeId, uid);
       return {};
+    }
     case "favorite":
       ensure(
         one("SELECT id FROM stores WHERE id=?", str(b.storeId)),
@@ -496,28 +523,69 @@ export function action(user: Row | undefined, b: Row): any {
       return campaign(user, b);
     case "retry":
       return retry(user, b);
-  }
-  ensure(user.role === "admin", "본사 전용 기능입니다.", 403);
-  switch (b.action) {
     case "coupon": {
-      const code = str(b.code, 32).toUpperCase();
+      // 본사는 전체·점포 쿠폰을, 점주는 자기 점포 전용 쿠폰과 폐쇄몰 초대 코드만 발급한다.
+      const owner = user.role === "owner";
+      let code = b.code ? str(b.code, 32).toUpperCase() : "";
+      if (!code) {
+        const prefix =
+          (b.kind === "invite" ? "VIP" : "SAVE") +
+          "-" +
+          String(owner ? user.storeId : b.storeId || "ALL")
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, "")
+            .slice(0, 8);
+        do code = prefix + "-" + randomBytes(3).toString("hex").toUpperCase();
+        while (one("SELECT code FROM coupons WHERE code=?", code));
+      }
       ensure(
-        /^[A-Z0-9-]+$/.test(code) && ["invite", "discount"].includes(b.kind),
+        /^[A-Z0-9-]{3,32}$/.test(code) && ["invite", "discount"].includes(b.kind),
         "쿠폰 종류와 코드를 확인해 주세요.",
       );
       ensure(
         !one("SELECT id FROM users WHERE referral=?", code),
         "회원 추천 코드와 중복됩니다.",
       );
+      const sid = owner ? user.storeId : b.storeId ? str(b.storeId) : "";
+      ensure(
+        !sid || one("SELECT id FROM stores WHERE id=?", sid),
+        "점포를 확인해 주세요.",
+      );
+      const existing = one("SELECT * FROM coupons WHERE code=?", code);
+      ensure(
+        !existing || !owner || existing.storeId === user.storeId,
+        "다른 곳에서 발급한 코드입니다. 다른 코드를 입력해 주세요.",
+        409,
+      );
+      const expires = b.expires ? dateValue(b.expires) : "";
+      const amount =
+        b.kind === "discount" ? integer(b.amount, 1, owner ? 5000 : 1000000) : 0;
       run(
-        "INSERT INTO coupons VALUES(?,?,?,?) ON CONFLICT(code) DO UPDATE SET kind=excluded.kind,amount=excluded.amount,enabled=excluded.enabled",
+        "INSERT INTO coupons(code,kind,amount,enabled,storeId,label,expires,source,created) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(code) DO UPDATE SET kind=excluded.kind,amount=excluded.amount,enabled=excluded.enabled,storeId=excluded.storeId,label=excluded.label,expires=excluded.expires,source=excluded.source",
         code,
         b.kind,
-        b.kind === "discount" ? integer(b.amount, 1) : 0,
-        b.enabled ? 1 : 0,
+        amount,
+        b.enabled === false ? 0 : 1,
+        sid,
+        String(b.label || "").trim().slice(0, 40),
+        expires,
+        [
+          "storeqr",
+          "bagqr",
+          "kakao",
+          "karrot",
+          "partner",
+          "referral",
+        ].includes(b.source)
+          ? b.source
+          : "",
+        existing?.created || now(),
       );
-      return {};
+      return { code };
     }
+  }
+  ensure(user.role === "admin", "본사 전용 기능입니다.", 403);
+  switch (b.action) {
     case "supplier":
       run(
         "INSERT INTO suppliers VALUES(?,?) ON CONFLICT(name) DO UPDATE SET contact=excluded.contact",

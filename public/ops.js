@@ -6,6 +6,7 @@ const sections = {
   orders: ["주문 · 픽업", "receipt"],
   procurements: ["발주 · 입고", "box"],
   settlements: ["정산 관리", "wallet"],
+  promos: ["쿠폰 · 추천 링크", "chart"],
   broadcasts: ["방송 관리", "live"],
   messages: ["메시지 · 문의", "mail"],
   leads: ["가맹 상담", "store"],
@@ -30,6 +31,8 @@ const paths = {
   date: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
   close: '<path d="m5 5 14 14M19 5 5 19"/>',
   chart: '<path d="M3 3v18h18M7 16l4-4 3 2 6-8"/>',
+  logout:
+    '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5m5 5H3"/>',
 };
 const states = {
   paid: "결제 완료",
@@ -370,7 +373,9 @@ export async function renderOps(root, data, helpers) {
     navItems +
     '</nav><div class="op-sidefoot op-nav"><a href="#home">' +
     icon("store") +
-    '고객몰로 돌아가기</a></div></aside><div class="op-body"><header class="op-top"><div><button class="op-hamb op-iconbtn" data-do="drawer" aria-label="운영 메뉴" aria-controls="operations-navigation" aria-expanded="false">' +
+    '고객몰로 돌아가기</a><button type="button" data-do="logout">' +
+    icon("logout") +
+    '로그아웃</button></div></aside><div class="op-body"><header class="op-top"><div><button class="op-hamb op-iconbtn" data-do="drawer" aria-label="운영 메뉴" aria-controls="operations-navigation" aria-expanded="false">' +
     icon("menu") +
     "</button>" +
     icon("store") +
@@ -1157,13 +1162,6 @@ export async function renderOps(root, data, helpers) {
         field("정산 주기", input("cycle", settings.cycle)),
       "정산 정책 저장",
     );
-    const coupons = (data.ops.coupons || []).map((c) => [
-      text(c.code),
-      text(c.kind === "invite" ? "가입 초대" : "결제 할인"),
-      c.kind === "discount" ? text(won(c.amount)) : "—",
-      mark(c.enabled ? "사용 가능" : "사용 중지"),
-      button("coupon", "수정", c.code),
-    ]);
     const supplierDetails =
       data.ops.supplierDetails ||
       (data.ops.suppliers || []).map((name) => ({ name, contact: "" }));
@@ -1182,9 +1180,9 @@ export async function renderOps(root, data, helpers) {
       shops +
       card("정산 정책", settingsForm) +
       card(
-        "쿠폰 관리",
-        table(["코드", "종류", "할인액", "상태", "작업"], coupons),
-        button("coupon", "쿠폰 등록"),
+        "쿠폰 · 추천 링크",
+        note("쿠폰 발급과 폐쇄몰 추천 링크는 별도 메뉴로 옮겼습니다.") +
+          nav("promos", "쿠폰 · 추천 링크 열기"),
       ) +
       card(
         "공급사",
@@ -1262,7 +1260,87 @@ export async function renderOps(root, data, helpers) {
         )
       : blank("조건에 맞는 가맹 상담이 없습니다.");
   }
+  function promosView() {
+    const list = data.ops.coupons || [];
+    const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    const status = (c) =>
+      !c.enabled
+        ? mark("사용 중지", "warn")
+        : c.expires && c.expires < today
+          ? mark("기간 만료", "warn")
+          : mark("사용 가능");
+    const issue = (kind, caption) =>
+      '<button type="button" class="op-btn primary"' +
+      attr("do", "coupon") +
+      attr("kind", kind) +
+      ">" +
+      text(caption) +
+      "</button>";
+    const scope = (c) => text(c.storeId ? storeName(c.storeId) : "전체 점포");
+    const invites = list
+      .filter((c) => c.kind === "invite")
+      .map((c) => [
+        "<strong>" + text(c.code) + "</strong><br><small>" + text(c.label || "—") + "</small>",
+        ...(admin ? [scope(c)] : []),
+        text(sourceNames[c.source] || "—"),
+        text(count(c.joined)) + "명",
+        text(c.expires || "기한 없음"),
+        status(c),
+        '<div class="op-actions">' +
+          button("inviteLink", "링크 · QR", c.code, "primary") +
+          button("coupon", "수정", c.code) +
+          "</div>",
+      ]);
+    const discounts = list
+      .filter((c) => c.kind === "discount")
+      .map((c) => [
+        "<strong>" + text(c.code) + "</strong><br><small>" + text(c.label || "—") + "</small>",
+        text(won(c.amount)),
+        ...(admin ? [scope(c)] : []),
+        text(count(c.used)) + "건",
+        text(c.expires || "기한 없음"),
+        status(c),
+        button("coupon", "수정", c.code),
+      ]);
+    const joined = sum(
+      list.filter((c) => c.kind === "invite"),
+      (c) => c.joined,
+    );
+    return (
+      metric([
+        ["추천 링크", count(invites.length) + "개"],
+        ["추천 가입 회원", count(joined) + "명"],
+        ["할인 쿠폰", count(discounts.length) + "개"],
+        [
+          "쿠폰 사용 주문",
+          count(sum(list.filter((c) => c.kind === "discount"), (c) => c.used)) + "건",
+        ],
+      ]) +
+      card(
+        "폐쇄몰 추천 링크",
+        note(
+          "초대 링크로 들어온 고객만 회원 공구가를 볼 수 있는 폐쇄몰로 연결됩니다. 링크·QR을 카카오 채널, 매장 POP, 픽업 봉투에 붙여 단골을 모으세요.",
+        ) +
+          table(
+            ["초대 코드", ...(admin ? ["점포"] : []), "유입 경로", "가입", "만료", "상태", "작업"],
+            invites,
+            "발급한 추천 링크가 없습니다.",
+          ),
+        issue("invite", "추천 링크 발급"),
+      ) +
+      card(
+        "할인 쿠폰",
+        table(
+          ["쿠폰 코드", "할인액", ...(admin ? ["사용 점포"] : []), "사용 주문", "만료", "상태", "작업"],
+          discounts,
+          "발급한 할인 쿠폰이 없습니다.",
+        ),
+        issue("discount", "쿠폰 발급"),
+      )
+    );
+  }
   const panels = {
+    promos: promosView,
     leads: leadsView,
     home: drawHome,
     members: memberView,
@@ -1799,58 +1877,136 @@ export async function renderOps(root, data, helpers) {
       ),
     );
   }
-  function couponForm(id) {
+  const sourceChoices = [
+    ["storeqr", "점포 QR"],
+    ["bagqr", "픽업 봉투 QR"],
+    ["kakao", "카카오 채널"],
+    ["karrot", "당근 동네광고"],
+    ["partner", "지역 제휴"],
+    ["referral", "회원 추천"],
+  ];
+  function couponForm(id, kind = "discount") {
     const c = (data.ops.coupons || []).find((c) => c.code === id);
+    const type = c?.kind || kind;
+    const invite = type === "invite";
     open(
-      id ? "쿠폰 수정" : "쿠폰 등록",
-      form(
-        "coupon",
-        field(
-          "쿠폰 코드",
-          input(
-            "code",
-            id,
-            "text",
-            id
-              ? "readonly required"
-              : 'required maxlength="32" pattern="[a-zA-Z0-9\\-]+" placeholder="영문·숫자·하이픈"',
-          ),
-        ) +
-          field(
-            "쿠폰 종류",
-            select(
-              "kind",
-              [
-                ["invite", "가입 초대"],
-                ["discount", "결제 할인"],
-              ],
-              c?.kind,
+      (id ? "수정 · " : "발급 · ") + (invite ? "폐쇄몰 추천 링크" : "할인 쿠폰"),
+      (invite
+        ? note(
+            "추천 링크로 가입하거나 코드를 등록한 고객은 초대 회원가(폐쇄몰 가격)로 구매하고 " +
+              (admin ? "지정한 픽업점" : storeName(u.storeId)) +
+              " 고객으로 연결됩니다.",
+          )
+        : note(
+            admin
+              ? "점포를 지정하면 그 픽업점 주문에만 쓸 수 있습니다."
+              : storeName(u.storeId) + " 주문에만 쓸 수 있는 쿠폰입니다. 점주 발급 한도는 5,000원입니다.",
+          )) +
+        form(
+          "coupon",
+          hidden("kind", type) +
+            field(
+              invite ? "초대 코드" : "쿠폰 코드",
+              input(
+                "code",
+                id,
+                "text",
+                id
+                  ? "readonly"
+                  : 'maxlength="32" pattern="[a-zA-Z0-9\\-]{3,32}" placeholder="비우면 자동 생성"',
+              ),
+            ) +
+            field(
+              "이름 (관리용)",
+              input(
+                "label",
+                c?.label || "",
+                "text",
+                'maxlength="40" placeholder="' +
+                  (invite ? "예: 단골 손님 초대" : "예: 주말 픽업 감사") +
+                  '"',
+              ),
+            ) +
+            (invite
+              ? hidden("amount", 0) +
+                field("유입 경로", select("source", sourceChoices, c?.source || "storeqr"))
+              : field(
+                  "할인액 (원)",
+                  input(
+                    "amount",
+                    c?.amount || 1000,
+                    "number",
+                    'required min="1" step="100" max="' + (admin ? 1000000 : 5000) + '"',
+                  ),
+                )) +
+            (admin
+              ? field(
+                  "사용 점포",
+                  select("storeId", [["", "전체 점포"], ...storeChoices], c?.storeId || ""),
+                )
+              : "") +
+            field("만료일 (선택)", input("expires", c?.expires || "", "date", "")) +
+            field(
+              "사용 상태",
+              select(
+                "enabled",
+                [
+                  ["yes", "사용 가능"],
+                  ["no", "사용 중지"],
+                ],
+                c && !c.enabled ? "no" : "yes",
+              ),
             ),
-          ) +
-          field("할인액 (원)", number("amount", c?.amount ?? 0)) +
-          field(
-            "사용 상태",
-            select(
-              "enabled",
-              [
-                ["yes", "사용 가능"],
-                ["no", "사용 중지"],
-              ],
-              c?.enabled === 0 || c?.enabled === false ? "no" : "yes",
-            ),
-          ),
-        "쿠폰 저장",
-      ),
+          id ? "변경 저장" : invite ? "추천 링크 발급" : "쿠폰 발급",
+        ),
     );
-    syncCoupon();
   }
-  function syncCoupon() {
-    const form = dlg.querySelector("form"),
-      invite = form.elements.kind.value === "invite";
-    form.elements.amount.readOnly = invite;
-    form.elements.amount.min = invite ? "0" : "1";
-    if (invite) form.elements.amount.value = "0";
+  function inviteUrl(c, sid) {
+    const url = new URL("/", location.origin);
+    url.searchParams.set("store", sid);
+    url.searchParams.set("source", c.source || "referral");
+    url.searchParams.set("invite", c.code);
+    url.hash = "home";
+    return url.href;
   }
+  function inviteLink(code) {
+    const c = (data.ops.coupons || []).find((x) => x.code === code);
+    const sid = c.storeId || u.storeId || data.storeId;
+    const href = inviteUrl(c, sid);
+    const message =
+      storeName(sid) +
+      " 회원 전용 공동구매에 초대합니다.\n아래 링크로 가입하면 회원 공구가로 장보고 " +
+      storeName(sid) +
+      "에서 찾아가실 수 있어요.\n초대 코드 " +
+      c.code +
+      "\n" +
+      href;
+    open(
+      "폐쇄몰 추천 링크 · " + (c.label || c.code),
+      '<div class="op-fields">' +
+        field("추천 링크", '<input name="inviteUrl" readonly value="' + text(href) + '">', true) +
+        field("안내문", '<textarea name="shareText" readonly>' + text(message) + "</textarea>", true) +
+        '</div><div class="op-share"><img width="150" height="150" alt="추천 링크 QR" src="/api/qr?' +
+        text(
+          new URLSearchParams({
+            store: sid,
+            source: c.source || "referral",
+            invite: c.code,
+            page: "shop",
+          }).toString(),
+        ) +
+        '"><div><strong>' +
+        text(c.code) +
+        '</strong><p class="op-muted">가입 ' +
+        count(c.joined) +
+        "명 · " +
+        (c.expires ? c.expires + "까지" : "기한 없음") +
+        "</p>" +
+        button("copyShare", "안내문 · 링크 복사") +
+        "</div></div>",
+    );
+  }
+  function syncCoupon() {}
   function templateForm(key) {
     const templateKey = key || "order";
     const t = (data.ops.templates || []).find((x) => x.key === templateKey);
@@ -2299,6 +2455,17 @@ export async function renderOps(root, data, helpers) {
       const { do: action, id } = trigger.dataset;
       if (action === "close") return dlg.close();
       if (action === "drawer") return drawer();
+      if (action === "logout") {
+        trigger.disabled = true;
+        try {
+          await post("logout");
+        } finally {
+          location.hash = "#home";
+          await helpers.refresh();
+          helpers.toast("로그아웃했습니다.");
+        }
+        return;
+      }
       if (action === "navigate") {
         if (scope.querySelector(".op-side.open")) drawer();
         location.hash = "#ops/" + id;
@@ -2335,7 +2502,9 @@ export async function renderOps(root, data, helpers) {
           case "store":
             return storeForm(id);
           case "coupon":
-            return couponForm(id);
+            return couponForm(id, trigger.dataset.kind);
+          case "inviteLink":
+            return inviteLink(id);
           case "template":
             return templateForm(id);
           case "supplier": {
@@ -2693,6 +2862,7 @@ export async function renderOps(root, data, helpers) {
           settings: "정산 정책을 저장했습니다.",
           refundRequest: "환불을 요청했습니다.",
           refundReject: "환불 요청을 반려했습니다.",
+          coupon: obj.kind === "invite" ? "추천 링크를 저장했습니다. ‘링크 · QR’에서 공유하세요." : "쿠폰을 저장했습니다.",
           leadUpdate: "가맹 상담 기록을 저장했습니다.",
           broadcastEdit: "방송 편성을 수정했습니다.",
           refund: "환불을 승인했습니다.",

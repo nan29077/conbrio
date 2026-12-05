@@ -91,11 +91,16 @@ export function buy(user: Row, input: Row, commit: boolean) {
   }
   const discountCoupon = coupon
     ? one(
-        "SELECT amount FROM coupons WHERE code=? AND kind='discount' AND enabled=1",
+        "SELECT amount,storeId FROM coupons WHERE code=? AND kind='discount' AND enabled=1 AND (expires='' OR expires>=?)",
         str(coupon, 32).toUpperCase(),
+        day(),
       )
     : null;
   ensure(!coupon || discountCoupon, "유효한 할인 쿠폰을 입력해 주세요.");
+  ensure(
+    !discountCoupon?.storeId || discountCoupon.storeId === sid,
+    "이 쿠폰은 발급한 픽업점의 주문에만 사용할 수 있습니다.",
+  );
   const shows = broadcasts(),
     seen = new Set<string>(),
     lines: Row[] = [];

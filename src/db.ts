@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY,broadcastId TEXT,userId
 CREATE TABLE IF NOT EXISTS wishes (userId TEXT,productId TEXT,created TEXT,PRIMARY KEY(userId,productId));
 CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY,userId TEXT,title TEXT,body TEXT,link TEXT DEFAULT '',created TEXT,read INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS leads (id TEXT PRIMARY KEY,userId TEXT DEFAULT '',name TEXT,phone TEXT,region TEXT,storeType TEXT,body TEXT,status TEXT DEFAULT 'new',memo TEXT DEFAULT '',created TEXT);
+CREATE TABLE IF NOT EXISTS inviteUses (code TEXT,userId TEXT,storeId TEXT,created TEXT,PRIMARY KEY(code,userId));
 CREATE INDEX IF NOT EXISTS chat_scope ON chats(broadcastId,id);
 CREATE INDEX IF NOT EXISTS notice_scope ON notices(userId,id);
 CREATE INDEX IF NOT EXISTS order_scope ON orders(storeId,userId,status);
@@ -131,6 +132,11 @@ for (const [table, field, definition] of [
   ["refunds", "answer", "TEXT DEFAULT ''"],
   ["refunds", "created", "TEXT DEFAULT ''"],
   ["tickets", "created", "TEXT DEFAULT ''"],
+  ["coupons", "storeId", "TEXT DEFAULT ''"],
+  ["coupons", "label", "TEXT DEFAULT ''"],
+  ["coupons", "expires", "TEXT DEFAULT ''"],
+  ["coupons", "source", "TEXT DEFAULT ''"],
+  ["coupons", "created", "TEXT DEFAULT ''"],
 ]) {
   if (!rows("PRAGMA table_info(" + table + ")").some((c) => c.name === field))
     db.exec("ALTER TABLE " + table + " ADD COLUMN " + field + " " + definition);
@@ -142,7 +148,10 @@ export function notice(userId: string, title: string, body: string, link = "") {
 }
 if (demo) {
   run(
-    "INSERT OR IGNORE INTO coupons VALUES('UNJEONG','invite',0,1),('PICK500','discount',500,1)",
+    "INSERT OR IGNORE INTO coupons(code,kind,amount,enabled,label) VALUES('UNJEONG','invite',0,1,'운정 시연 초대'),('PICK500','discount',500,1,'첫 장보기 500원')",
+  );
+  run(
+    "INSERT OR IGNORE INTO coupons(code,kind,amount,enabled,label,storeId,source) VALUES('SANNAE-VIP','invite',0,1,'산내점 단골 초대','unjeong','storeqr'),('SANNAE1000','discount',1000,1,'산내점 픽업 감사','unjeong','')",
   );
   for (const [key, body] of Object.entries({
     order: "주문이 접수되었습니다. 주문 목록에서 수령 일정을 확인해 주세요.",

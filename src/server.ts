@@ -397,7 +397,17 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
             ? query.get("source")!
             : "storeqr",
         );
-        if (demo) u.searchParams.set("invite", "UNJEONG");
+        const invite = (query.get("invite") || "").toUpperCase();
+        if (
+          invite &&
+          one(
+            "SELECT code FROM coupons WHERE code=? AND kind='invite' AND enabled=1 AND storeId IN ('',?)",
+            invite,
+            sid,
+          )
+        )
+          u.searchParams.set("invite", invite);
+        else if (demo) u.searchParams.set("invite", "UNJEONG");
         const page = query.get("page") || "shop";
         const [kind, entity] = page.split("/");
         if (
