@@ -473,6 +473,15 @@ export async function renderOps(root, data, helpers) {
         messages.filter((m) => m.status === "failed").length,
         "messages",
       ],
+      ...(admin
+        ? [
+            [
+              "신규 가맹 상담",
+              (data.ops.leads || []).filter((l) => l.status === "new").length,
+              "leads",
+            ],
+          ]
+        : []),
     ]
       .map(
         ([title, n, tab]) =>
@@ -1550,8 +1559,18 @@ export async function renderOps(root, data, helpers) {
       field("초대 회원가 (원)", number("member", p?.member ?? 9000, 1)) +
       field("방송 특가 (원)", number("live", p?.live ?? 8000, 1)) +
       field(
-        "이미지 경로",
-        input("image", p?.image || "/media/product-1.webp"),
+        "상품 사진",
+        input(
+          "image",
+          p?.image || "/media/product-1.webp",
+          "text",
+          'required list="op-product-images"',
+        ) +
+          '<datalist id="op-product-images">' +
+          [1, 2, 3, 4, 5, 6]
+            .map((n) => '<option value="/media/product-' + n + '.webp">')
+            .join("") +
+          '<option value="/media/hero.webp"><option value="/media/live.webp"></datalist>',
       ) +
       field(
         "판매 시작일 (한국시간)",
