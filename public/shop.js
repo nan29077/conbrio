@@ -1240,6 +1240,26 @@ async function guarded(fn, el) {
 }
 for (const target of [root, dialog]) {
   listen(target, "click", (e) => {
+    const tile = e.target.closest(".entry-tile");
+    if (
+      tile &&
+      e.button === 0 &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !e.shiftKey &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      e.preventDefault();
+      const entranceHash = location.hash;
+      const selected = tile.parentElement.querySelector(".is-chosen");
+      if (selected) return;
+      tile.classList.add("is-chosen");
+      setTimeout(() => {
+        if (tile.isConnected && location.hash === entranceHash) go(tile.hash);
+      }, 180);
+      return;
+    }
     const el = e.target.closest("[data-shop]");
     if (el) {
       e.preventDefault();

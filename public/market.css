@@ -79,35 +79,35 @@
   letter-spacing: 0.015em;
 }
 .shop .market-hero {
-  background: #1c3729;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: clamp(24px, 4vw, 64px);
+  padding-inline: max(24px, calc((100% - 1380px) / 2), 4vw);
+  background: radial-gradient(ellipse at 85% 35%, #3c5840, #1c3729 75%);
   color: #fffdf2;
 }
 .shop .market-hero .hero-photo {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  min-height: 0;
+  grid-column: 2;
+  grid-row: 1;
   aspect-ratio: auto;
+  min-height: 0;
 }
-.market-hero .hero-photo::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    rgba(18, 32, 23, 0.89),
-    rgba(28, 34, 22, 0.66) 34%,
-    rgba(29, 32, 20, 0.12) 72%
-  );
+.market-hero .chapter-inner {
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
 }
 .shop .market-hero .hero-photo img {
+  position: static;
+  display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 54%;
+  height: auto;
+  max-height: 66svh;
+  object-fit: contain;
+  border-radius: 18px;
 }
 .market-hero h1 {
-  font-size: clamp(54px, 6vw, 100px);
+  font-size: clamp(38px, 4.5vw, 78px);
   font-weight: 760;
   line-height: 1.09;
   letter-spacing: -0.062em;
@@ -341,8 +341,12 @@
 .product .pic a img {
   display: block;
   width: 100%;
-  aspect-ratio: 1.26;
-  object-fit: cover;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.home-sections .product .pic a img {
+  height: auto;
+  aspect-ratio: auto;
 }
 .price,
 .feature-price,
@@ -410,30 +414,12 @@
     padding: 0 0 22px;
     background: #1e422e;
   }
-  .shop .market-hero .hero-photo {
-    position: relative;
-    inset: auto;
-    z-index: 0;
-    width: 100%;
-    min-height: 0;
-    aspect-ratio: auto;
-  }
-  .market-hero .hero-photo::after {
-    display: none;
-  }
-  .shop .market-hero .hero-photo img,
-  .home-sections .product .pic a img,
-  .home-sections .story-layout > img,
-  .home-sections .broadcast-image img {
-    position: static;
-    display: block;
-    width: 100%;
-    height: auto;
-    aspect-ratio: auto;
-    object-fit: contain;
-    transform: none;
+  .shop .market-hero .hero-photo img {
+    max-height: none;
+    border-radius: 0;
   }
   .market-hero .chapter-inner {
+    width: calc(100% - 36px);
     margin-block: auto;
     padding: 24px 0 12px;
   }

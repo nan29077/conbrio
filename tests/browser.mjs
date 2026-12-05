@@ -56,7 +56,7 @@ try {
           role + (mobile ? "-mobile.webp" : "-desktop.webp"),
         ),
       );
-      if (mobile) assert.equal(layout[i].fit, "contain");
+      assert.equal(layout[i].fit, "contain");
     }
     assert(
       mobile ? layout[0].bottom <= layout[1].y : layout[0].right <= layout[1].x,
@@ -71,13 +71,19 @@ try {
     for (const tile of ["partner", "buyer"]) {
       await page.locator(".tile-" + tile).hover();
       await page.waitForFunction(
-        ({ tile, mobile }) => {
-          const copy = document.querySelector(".tile-" + tile + " .entry-copy");
-          const displacement = new DOMMatrix(getComputedStyle(copy).transform);
+        ({ tile, mobile, boundary }) => {
+          const photo = document.querySelector(".tile-" + tile + " img");
+          const divider = document
+            .querySelector(".entry-divider")
+            .getBoundingClientRect();
+          const displacement = new DOMMatrix(getComputedStyle(photo).transform);
           const distance = mobile ? displacement.m42 : displacement.m41;
-          return tile === "partner" ? distance < -1 : distance > 1;
+          const movement = (mobile ? divider.top : divider.left) - boundary;
+          return tile === "partner"
+            ? distance < -3 && movement > 15
+            : distance > 3 && movement < -15;
         },
-        { tile, mobile },
+        { tile, mobile, boundary: mobile ? layout[0].bottom : layout[0].right },
       );
     }
     await page.getByRole("link", { name: "가맹점 바로가기" }).click();
@@ -131,7 +137,34 @@ try {
     await page.goto(f.base + "/");
     await page.getByRole("link", { name: "구매자 바로가기" }).click();
     await page.locator(".buyer-shortcuts").waitFor();
+    await page.locator(".hero-photo img").evaluate((image) => image.decode());
+    assert(
+      await page.locator(".market-hero").evaluate((hero) => {
+        const photo = hero.querySelector("img").getBoundingClientRect();
+        const copy = hero
+          .querySelector(".chapter-inner")
+          .getBoundingClientRect();
+        return (
+          photo.bottom <= hero.getBoundingClientRect().bottom &&
+          (innerWidth <= 830
+            ? photo.bottom <= copy.top
+            : copy.right <= photo.left)
+        );
+      }),
+      "대표 사진이 구매자 홈 첫 섹션에 들어가고 문구와 겹치지 않음 " + w,
+    );
   }
+  const touch = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  await touch.goto(f.base + "/");
+  const franchiseLink = touch.getByRole("link", { name: "가맹점 바로가기" });
+  await franchiseLink.tap();
+  await touch.locator(".tile-partner.is-chosen").waitFor();
+  await touch.locator(".slide-live").waitFor();
+  await touch.close();
   await page.goto(f.base + "/?store=unjeong&source=storeqr&invite=UNJEONG");
   await page.locator(".hero-photo img").waitFor();
   await page.evaluate(() => document.fonts.ready);
@@ -167,25 +200,23 @@ try {
       positions.stacked && positions.header > 0 && positions.clear,
       "상단 메뉴 또는 플로팅 버튼 배치 " + w,
     );
-    if (w <= 430) {
-      for (const img of await page.locator(".home-sections img").all()) {
-        await img.scrollIntoViewIfNeeded();
-        assert(
-          await img.evaluate(async (image) => {
-            await image.decode();
-            const box = image.getBoundingClientRect();
-            return (
-              Math.abs(
-                box.height -
-                  (box.width * image.naturalHeight) / image.naturalWidth,
-              ) <= 1.5
-            );
-          }),
-          "모바일 홈 이미지 원본 비율 " + w,
-        );
-      }
-      await page.evaluate(() => scrollTo(0, 0));
+    for (const img of await page.locator(".home-sections img").all()) {
+      await img.scrollIntoViewIfNeeded();
+      assert(
+        await img.evaluate(async (image) => {
+          await image.decode();
+          const box = image.getBoundingClientRect();
+          const sameRatio =
+            Math.abs(
+              box.height -
+                (box.width * image.naturalHeight) / image.naturalWidth,
+            ) <= 1.5;
+          return sameRatio || getComputedStyle(image).objectFit === "contain";
+        }),
+        "구매자 홈 이미지 전체 노출 " + w,
+      );
     }
+    await page.evaluate(() => scrollTo(0, 0));
   }
   await page.evaluate(() => document.fonts.ready);
   assert(

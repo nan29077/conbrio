@@ -839,7 +839,7 @@ summary:focus-visible {
   display: block;
   width: 100%;
   aspect-ratio: 16/9;
-  object-fit: cover;
+  object-fit: contain;
 }
 .shop .profile {
   display: flex;
@@ -876,8 +876,8 @@ summary:focus-visible {
 }
 .shop .detail-img {
   width: 100%;
-  aspect-ratio: 1.35;
-  object-fit: cover;
+  max-height: 72svh;
+  object-fit: contain;
   border-radius: 16px;
 }
 .shop .sku-options {

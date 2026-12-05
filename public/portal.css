@@ -28,68 +28,67 @@
   isolation: isolate;
   min-width: 0;
   min-height: 0;
-  display: flex;
-  align-items: flex-end;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   text-decoration: none;
   color: white;
   overflow: hidden;
   transition: flex-grow 0.38s ease;
   background: #213c32;
 }
+.tile-partner {
+  --entry-photo: url("/media/partner-desktop.webp");
+  --choice-direction: translateX(-6px);
+}
 .tile-buyer {
   background: #66442d;
+  --entry-photo: url("/media/buyer-desktop.webp");
+  --choice-direction: translateX(6px);
 }
-.tile-partner {
-  --choice-direction: translateX(-5px);
+.entry-tile :is(.entry-copy, img) {
+  transition: transform 0.28s ease;
 }
-.tile-buyer {
-  --choice-direction: translateX(5px);
-}
-.entry-tile .entry-copy {
-  transition: transform 0.22s ease;
-}
-.entry-tile:active .entry-copy,
-.entry-tile:focus-visible .entry-copy {
+.entry-tile:is(:active, :focus-visible, .is-chosen) :is(.entry-copy, img) {
   transform: var(--choice-direction);
 }
 @media (hover: hover) {
-  .entry-tile:hover .entry-copy {
+  .entry-tile:hover :is(.entry-copy, img) {
     transform: var(--choice-direction);
   }
 }
-.entry-tile picture,
-.entry-tile img,
+.entry-tile picture {
+  position: relative;
+  display: block;
+  min-height: 0;
+}
+.entry-tile picture::before,
 .entry-tile::after {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  content: "";
+}
+.entry-tile picture::before {
+  background: center / cover var(--entry-photo);
+  filter: blur(32px) brightness(0.57);
   z-index: -2;
 }
 .entry-tile img {
-  object-fit: cover;
-  object-position: center 43%;
+  position: absolute;
+  inset: 6px;
+  width: calc(100% - 12px);
+  height: calc(100% - 12px);
+  object-fit: contain;
+  z-index: -1;
 }
 .entry-tile::after {
-  content: "";
   z-index: -1;
-  background: linear-gradient(
-    0deg,
-    #10281fea 0%,
-    #142c1d85 27%,
-    transparent 65%
-  );
+  background: linear-gradient(0deg, #10281f 0%, #142c1d80 24%, transparent 48%);
 }
 .tile-buyer::after {
-  background: linear-gradient(
-    0deg,
-    #342015ec 0%,
-    #39261788 27%,
-    transparent 65%
-  );
+  background: linear-gradient(0deg, #342015 0%, #39261780 24%, transparent 48%);
 }
 .entry-copy {
-  padding: clamp(32px, 5vw, 90px);
+  padding: clamp(18px, 3vw, 44px) clamp(25px, 5vw, 90px);
 }
 .entry-copy h2,
 .slide-copy h1,
@@ -147,15 +146,16 @@
 }
 .entry-tile:focus-visible {
   outline-offset: -5px;
-  flex-grow: 1.12;
 }
 @media (hover: hover) {
-  .entry-tile:hover {
-    flex-grow: 1.12;
+  .entry-panels:not(:has(.is-chosen)) .entry-tile:hover {
+    flex-grow: 1.32;
   }
 }
-.entry-tile:active {
-  flex-grow: 1.12;
+.entry-panels:not(:has(.is-chosen, .entry-tile:hover))
+  .entry-tile:focus-visible,
+.entry-tile:is(:active, .is-chosen) {
+  flex-grow: 1.32;
 }
 .partner-site {
   color: #fffdf6;
@@ -383,33 +383,21 @@ html:has(.nav-drawer[open]) {
   .entry-panels {
     flex-direction: column;
     height: calc(100svh - 56px);
-    min-height: 480px;
+    min-height: 530px;
   }
   .tile-partner {
-    --choice-direction: translateY(-5px);
+    --choice-direction: translateY(-6px);
     --entry-photo: url("/media/partner-mobile.webp");
   }
   .tile-buyer {
-    --choice-direction: translateY(5px);
+    --choice-direction: translateY(6px);
     --entry-photo: url("/media/buyer-mobile.webp");
   }
-  .entry-tile picture {
-    inset: 0 0 auto;
-    height: calc(100% - 64px);
-    overflow: hidden;
-    isolation: isolate;
-  }
   .entry-tile picture::before {
-    content: "";
-    position: absolute;
-    inset: -18px;
-    z-index: -3;
-    background: center / cover var(--entry-photo);
-    filter: blur(16px) brightness(0.8);
+    filter: blur(22px) brightness(0.59);
   }
   .entry-tile img {
-    object-fit: contain;
-    object-position: center top;
+    object-position: center;
   }
   .entry-tile::after {
     background: linear-gradient(
