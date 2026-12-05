@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "node src/server.ts",
     "start": "node src/server.ts",
-    "test": "node --test tests/flow.test.mjs",
+    "test": "node --test tests/flow.test.mjs tests/social.test.mjs tests/talk.test.mjs tests/access.test.mjs",
     "typecheck": "tsc --noEmit",
     "test:browser": "node tests/browser.mjs"
   },

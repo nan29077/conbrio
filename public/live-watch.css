@@ -1,0 +1,1032 @@
+/* 라이브 송출(시청) 화면 — 셀러브릭스 PC·모바일 라이브 화면 구성, 콘브리오 색 */
+body:has(.watch) {
+  overflow: hidden;
+}
+.watch {
+  --w-bg: #101712;
+  --w-panel: #ffffff;
+  --w-ink: #1d2f24;
+  --w-muted: #6b7b70;
+  --w-line: #e3e9e1;
+  --w-green: #36674e;
+  --w-amber: #e2a43a;
+  --w-red: #e5484d;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 360px;
+  background: var(--w-bg);
+  color: #fff;
+  font-size: 14px;
+}
+.watch button {
+  font: inherit;
+  cursor: pointer;
+}
+.watch svg {
+  flex: none;
+}
+
+/* ── 왼쪽 아이콘 레일(PC) ── */
+.watch .w-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+  border-right: 1px solid #ffffff14;
+  background: #0b110d;
+}
+.watch .w-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #c8d3cb;
+  text-decoration: none;
+}
+.watch .w-icon:hover,
+.watch .w-icon[aria-pressed="true"] {
+  background: #ffffff17;
+  color: #fff;
+}
+.watch .w-icon[aria-pressed="true"] {
+  box-shadow: inset 3px 0 0 var(--w-amber);
+}
+.watch .w-icon em,
+.watch .w-round em {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--w-red);
+  color: #fff;
+  font: 700 10px/17px system-ui, sans-serif;
+  font-style: normal;
+  text-align: center;
+}
+.watch .w-rail-live,
+.watch .w-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--w-red);
+  color: #fff;
+  font: 800 11px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+}
+.watch .w-rail-live i,
+.watch .w-live i,
+.watch .w-onair-tag i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+  animation: w-blink 1.2s infinite;
+}
+@keyframes w-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.watch .w-rail-tabs {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.watch .w-rail-foot {
+  display: grid;
+  gap: 6px;
+  margin-top: auto;
+}
+
+/* ── 가운데 9:16 방송 ── */
+.watch .w-stage {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+  background: radial-gradient(circle at 50% 40%, #1d2a21, var(--w-bg) 70%);
+}
+.watch .w-video {
+  position: relative;
+  height: calc(100dvh - 32px);
+  aspect-ratio: 9 / 16;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #000;
+  box-shadow: 0 20px 60px #0008;
+}
+.watch .w-video > video,
+.watch .w-video > img {
+  position: absolute;
+  aspect-ratio: auto;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.watch .w-video .stream-feedback {
+  position: absolute;
+  top: 46%;
+  left: 12px;
+  right: 12px;
+  z-index: 3;
+  padding: 10px;
+  border-radius: 10px;
+  background: #000a;
+  text-align: center;
+}
+.watch .w-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(#0009, transparent 22%),
+    linear-gradient(transparent 55%, #000b);
+}
+.watch .w-state {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  background: #000a;
+  text-align: center;
+}
+.watch .w-state strong {
+  font-size: 20px;
+}
+.watch .w-state small {
+  color: #d5ddd7;
+}
+.watch .w-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+}
+.watch .w-top-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.watch .w-top-sub {
+  justify-content: flex-start;
+}
+.watch .w-top-sub .w-round:first-of-type {
+  margin-left: auto;
+}
+.watch .w-round {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: #0006;
+  color: #fff;
+  backdrop-filter: blur(6px);
+  text-decoration: none;
+}
+.watch .w-host {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.watch .w-host img {
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  border-radius: 50%;
+  background: #fff;
+}
+.watch .w-host span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+.watch .w-host strong {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.watch .w-host small {
+  overflow: hidden;
+  color: #d5ddd7;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.watch .w-alarm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--w-amber);
+  color: #2c1d02;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+}
+.watch .w-alarm.on {
+  background: #ffffff2b;
+  color: #fff;
+}
+.watch .w-viewers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: #0007;
+  font: 600 11px/1.2 system-ui, sans-serif;
+}
+.watch .w-viewers[hidden] {
+  display: none;
+}
+.watch .w-tag {
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: #0008;
+  font-size: 12px;
+  font-weight: 700;
+}
+.watch .w-title {
+  position: absolute;
+  left: 16px;
+  right: 70px;
+  bottom: 96px;
+  z-index: 2;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-shadow: 0 2px 8px #0009;
+}
+.watch .w-controls {
+  position: absolute;
+  left: 14px;
+  bottom: 24px;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+}
+.watch .w-side,
+.watch .w-unclean,
+.watch .w-bottom,
+.watch .w-sheet-head {
+  display: none;
+}
+
+/* 지금 소개 중 상품 바 */
+.watch .w-feature-pc {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 74px;
+  z-index: 2;
+}
+.watch .w-feature-pc:empty {
+  display: none;
+}
+.watch .w-feature-pc ~ .w-title,
+.watch .w-video:has(.w-feature-pc:not(:empty)) .w-title {
+  bottom: 160px;
+}
+.watch .w-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px;
+  border-radius: 14px;
+  background: #fffffff2;
+  color: var(--w-ink);
+  box-shadow: 0 8px 24px #0004;
+  animation: w-rise 0.35s ease;
+}
+@keyframes w-rise {
+  from {
+    transform: translateY(10px);
+  }
+}
+.watch .w-bar img {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 9px;
+  object-fit: cover;
+}
+.watch .w-bar-text {
+  flex: 1;
+  min-width: 0;
+}
+.watch .w-bar-text p {
+  margin: 0 0 2px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.watch .w-bar-text div {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.watch .w-bar-text small {
+  color: var(--w-muted);
+  font-size: 11px;
+}
+.watch .w-off {
+  color: var(--w-red);
+  font-weight: 800;
+}
+.watch .w-price {
+  font-weight: 800;
+}
+.watch .w-bar-cart {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border: 1px solid var(--w-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--w-ink);
+}
+.watch .w-bar-buy {
+  flex: none;
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--w-green);
+  color: #fff;
+  font-weight: 700 !important;
+}
+.watch .w-bar-closed {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #eef1ed;
+  color: var(--w-muted);
+  font-size: 12px;
+}
+
+/* ── 오른쪽 패널(PC) ── */
+.watch .w-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--w-panel);
+  color: var(--w-ink);
+}
+.watch .w-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px 8px;
+}
+.watch .w-panel-head .w-host small {
+  color: var(--w-muted);
+}
+.watch .w-panel-head .w-host img {
+  border: 1px solid var(--w-line);
+}
+.watch .w-panel-head .w-alarm.on {
+  background: #eef3ee;
+  color: var(--w-green);
+}
+.watch .w-onair-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #fde8e8;
+  color: var(--w-red);
+  font: 800 10px/1.4 system-ui, sans-serif;
+}
+.watch .w-onair-tag i {
+  background: var(--w-red);
+}
+.watch .w-panel-title {
+  margin: 0;
+  padding: 0 16px 10px;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.watch .w-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-bottom: 1px solid var(--w-line);
+}
+.watch .w-tabs button {
+  padding: 11px 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--w-muted);
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+.watch .w-tabs button[aria-selected="true"] {
+  border-color: var(--w-green);
+  color: var(--w-ink);
+}
+.watch .w-panes {
+  height: 280px;
+  flex: none;
+  overflow-y: auto;
+  border-bottom: 6px solid #f2f5f1;
+}
+.watch .w-pane {
+  display: none;
+  padding: 8px 12px 12px;
+}
+.watch[data-tab="products"] .w-pane-products,
+.watch[data-tab="schedule"] .w-pane-schedule,
+.watch[data-tab="intro"] .w-pane-intro,
+.watch[data-tab="benefits"] .w-pane-benefits {
+  display: block;
+}
+.watch .w-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px 8px 9px;
+  border-bottom: 1px solid #eef2ed;
+  border-left: 3px solid transparent;
+}
+.watch .w-row.is-featured {
+  border-left-color: var(--w-amber);
+  background: #fff8ea;
+}
+.watch .w-thumb {
+  position: relative;
+  flex: none;
+}
+.watch .w-thumb img {
+  display: block;
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.watch .w-no {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #000a;
+  color: #fff;
+  font: 700 10px/1.4 system-ui, sans-serif;
+}
+.watch .w-onair {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  display: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--w-red);
+  color: #fff;
+  font: 800 9px/1.4 system-ui, sans-serif;
+}
+.watch .w-row.is-featured .w-onair {
+  display: block;
+}
+.watch .w-row-text {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+.watch .w-row-text > a {
+  overflow: hidden;
+  color: var(--w-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.watch .w-row-text > div {
+  display: flex;
+  gap: 5px;
+}
+.watch .w-row-text s {
+  color: #9aa69e;
+  font-size: 11px;
+}
+.watch .w-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  width: max-content;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #eef4ee;
+  color: var(--w-green);
+  font-size: 10.5px;
+}
+.watch .w-row-cart {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 1px solid var(--w-line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--w-ink);
+}
+.watch .w-empty {
+  padding: 40px 0;
+  color: var(--w-muted);
+  text-align: center;
+}
+.watch .w-sched {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--w-line);
+  border-radius: 10px;
+  color: var(--w-ink);
+  text-decoration: none;
+}
+.watch .w-sched.on {
+  border-color: var(--w-green);
+  background: #f3f8f3;
+}
+.watch .w-sched small {
+  color: var(--w-muted);
+}
+.watch .w-sched-state {
+  width: max-content;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #eef1ed;
+  color: var(--w-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.watch .w-sched-state.live {
+  background: var(--w-red);
+  color: #fff;
+}
+.watch .w-pane-intro h3 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 10px 0 6px;
+  color: var(--w-muted);
+  font-size: 12px;
+}
+.watch .w-card {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f5f8f4;
+  color: var(--w-ink);
+  line-height: 1.55;
+  text-decoration: none;
+}
+.watch .w-card p {
+  margin: 0;
+  font-size: 13px;
+}
+.watch .w-card small {
+  color: var(--w-muted);
+}
+.watch .w-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.watch .w-stats div {
+  display: grid;
+  padding: 10px 0;
+  border-radius: 10px;
+  background: #f5f8f4;
+  text-align: center;
+}
+.watch .w-stats b {
+  font-size: 18px;
+}
+.watch .w-stats small {
+  color: var(--w-muted);
+  font-size: 11px;
+}
+.watch .w-benefit {
+  display: flex;
+  gap: 10px;
+  padding: 10px 4px;
+  border-bottom: 1px solid #eef2ed;
+  color: var(--w-green);
+}
+.watch .w-benefit div {
+  display: grid;
+  gap: 2px;
+  color: var(--w-ink);
+}
+.watch .w-benefit small {
+  color: var(--w-muted);
+  line-height: 1.5;
+}
+
+/* 채팅 */
+.watch .w-chat {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.watch .w-chat-count {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  z-index: 1;
+  color: var(--w-muted);
+  font-size: 11px;
+}
+.watch .w-pin {
+  margin: 8px 12px 0;
+}
+.watch .w-chat-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 22px 12px 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+.watch .chat-form {
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--w-line);
+}
+.watch .chat-form input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--w-line);
+  border-radius: 999px;
+  background: #f6f8f5;
+}
+.watch .chat-form .btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+}
+.watch .chat-closed {
+  margin: 0;
+  padding: 12px;
+  border-top: 1px solid var(--w-line);
+  text-align: center;
+}
+
+/* ── 모바일: 전체 화면 방송 ── */
+@media (max-width: 899px) {
+  .watch {
+    display: flex;
+    flex-direction: column;
+    background: #000;
+  }
+  .watch .w-rail,
+  .watch .w-panel-head,
+  .watch .w-panel-title,
+  .watch .w-tabs,
+  .watch .w-feature-pc,
+  .watch .w-controls {
+    display: none;
+  }
+  .watch .w-stage {
+    flex: 1;
+    display: block;
+    min-height: 0;
+    padding: 0;
+    background: #000;
+  }
+  .watch .w-video {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .watch .w-top {
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+  }
+  .watch .w-title {
+    left: 14px;
+    right: 74px;
+    bottom: auto;
+    top: calc(108px + env(safe-area-inset-top));
+    font-size: 17px;
+  }
+  .watch .w-video:has(.w-feature-pc:not(:empty)) .w-title {
+    bottom: auto;
+  }
+  .watch .w-side {
+    position: absolute;
+    right: 8px;
+    bottom: 14px;
+    z-index: 2;
+    display: grid;
+    gap: 10px;
+  }
+  .watch .w-side button {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    width: 52px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #fff;
+    text-shadow: 0 1px 4px #000a;
+  }
+  .watch .w-side button svg {
+    width: 40px;
+    height: 40px;
+    padding: 10px;
+    border-radius: 50%;
+    background: #0006;
+    backdrop-filter: blur(6px);
+  }
+  .watch .w-side small {
+    font-size: 10.5px;
+  }
+  /* 채팅을 방송 화면 왼쪽 아래에 겹쳐 보여준다 */
+  .watch .w-panel {
+    position: absolute;
+    left: 0;
+    right: 72px;
+    bottom: calc(118px + env(safe-area-inset-bottom));
+    z-index: 3;
+    background: none;
+    color: #fff;
+    pointer-events: none;
+  }
+  .watch .w-chat {
+    flex: none;
+  }
+  .watch .w-chat-count {
+    display: none;
+  }
+  .watch .w-chat-list {
+    max-height: 30vh;
+    padding: 0 12px 6px;
+    pointer-events: auto;
+    mask-image: linear-gradient(transparent, #000 28%);
+  }
+  .watch .w-chat-list .chat-line {
+    border: 0;
+    background: none;
+    color: #fff;
+    text-shadow: 0 1px 3px #000c;
+  }
+  .watch .w-chat-list .chat-line .meta,
+  .watch .w-chat-list .meta {
+    color: #ffffffb0;
+  }
+  .watch .w-pin {
+    margin: 0 12px 6px;
+    pointer-events: auto;
+  }
+  /* 입력줄은 화면 맨 아래 */
+  .watch .chat-form,
+  .watch .chat-closed {
+    position: fixed;
+    left: 128px;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    padding: 0;
+    border: 0;
+    pointer-events: auto;
+  }
+  .watch .chat-closed {
+    color: #9fb0a5;
+    line-height: 40px;
+    text-align: left;
+  }
+  .watch .chat-form input {
+    border-color: #ffffff2b;
+    background: #ffffff1a;
+    color: #fff;
+  }
+  .watch .chat-form input::placeholder {
+    color: #ffffff99;
+  }
+  .watch .w-bottom {
+    display: block;
+    flex: none;
+    background: #000;
+  }
+  .watch .w-feature-m {
+    padding: 8px 10px 0;
+  }
+  .watch .w-feature-m .w-bar {
+    border-radius: 12px;
+    background: #fff;
+  }
+  .watch .w-inputrow {
+    height: calc(60px + env(safe-area-inset-bottom));
+    padding: 10px 10px env(safe-area-inset-bottom);
+  }
+  .watch .w-products-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--w-green);
+    color: #fff;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+  }
+  .watch .w-products-btn em {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: var(--w-amber);
+    color: #2c1d02;
+    font: 800 10px/18px system-ui, sans-serif;
+    font-style: normal;
+    text-align: center;
+  }
+  /* 상품·소개·혜택·편성은 바텀시트 */
+  .watch .w-panes {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    height: auto;
+    max-height: 68dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+    border: 0;
+    border-radius: 18px 18px 0 0;
+    background: #fff;
+    color: var(--w-ink);
+    box-shadow: 0 -10px 40px #0006;
+    pointer-events: auto;
+    transform: translateY(105%);
+    transition: transform 0.25s ease;
+  }
+  .watch[data-sheet] .w-panes {
+    transform: none;
+  }
+  .watch[data-sheet]::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    background: #0007;
+  }
+  .watch .w-sheet-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px 10px;
+    background: #fff;
+  }
+  .watch .w-sheet-head button {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 50%;
+    background: #f1f4f0;
+    color: var(--w-ink);
+    font-size: 20px;
+    line-height: 1;
+  }
+  /* 화면 정리: 오버레이를 숨기고 방송만 */
+  .watch.is-clean :is(.w-top, .w-title, .w-side, .w-panel) {
+    display: none;
+  }
+  .watch.is-clean .w-unclean {
+    position: absolute;
+    top: calc(14px + env(safe-area-inset-top));
+    right: 12px;
+    z-index: 3;
+    display: grid;
+    justify-items: center;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 12px;
+    background: #0007;
+    color: #fff;
+  }
+  .watch.is-clean .w-panel {
+    display: flex;
+  }
+  .watch.is-clean .w-chat-list,
+  .watch.is-clean .w-pin {
+    display: none;
+  }
+}
+@media (min-width: 900px) {
+  .watch .w-top .w-top-row:first-child > a,
+  .watch .w-top .w-alarm,
+  .watch .w-top [data-watch-clean],
+  .watch .w-top-sub > a {
+    display: none;
+  }
+  .watch .w-top .w-host small {
+    display: none;
+  }
+}
+@media (min-width: 900px) and (max-width: 1180px) {
+  .watch {
+    grid-template-columns: 64px minmax(0, 1fr) 320px;
+  }
+}
+
+/* 모바일 채팅 오버레이 가독성 */
+@media (max-width: 899px) {
+  .watch .w-pin {
+    border: 0;
+    background: #0000008c;
+    color: #fff;
+  }
+  .watch .w-chat-list .chat-line strong {
+    color: #ffffffcc;
+  }
+  .watch .w-chat-list .chat-line p {
+    color: #fff;
+  }
+  .watch .w-chat-list .chat-line .badge {
+    background: var(--w-amber);
+    color: #2c1d02;
+  }
+  .watch .chat-form input.chat-input,
+  .watch .chat-form input[name="body"] {
+    border: 1px solid #ffffff2b;
+    background: #ffffff1a;
+    color: #fff;
+  }
+  .watch .chat-form .btn.primary {
+    background: var(--w-green);
+    color: #fff;
+  }
+}@media (max-width: 899px) {
+  .watch[data-sheet] .w-panel {
+    z-index: 6;
+  }
+}
+@media (max-width: 899px) {
+  .watch[data-sheet] .w-chat {
+    visibility: hidden;
+  }
+  .watch .w-panes {
+    transition: none;
+  }
+}
+.watch .w-video:not(:has(video)) :is(.w-controls, [data-watch-mute]) {
+  display: none;
+}

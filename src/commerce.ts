@@ -21,6 +21,8 @@ import {
   scoped,
   auditMessage,
 } from "./model.ts";
+import { mallAccess, publicMall, shareRate } from "./mall.ts";
+import { couponUsed, memberPrice, rememberOffer } from "./access.ts";
 
 export function notifyOrder(
   order: Row,
@@ -60,10 +62,24 @@ export function buy(user: Row, input: Row, commit: boolean) {
   ensure(user.role === "customer", "구매 회원으로 로그인해 주세요.", 403);
   const sid = str(input.storeId),
     coupon = input.coupon || "";
+  const mallId = input.mallId ? str(input.mallId) : "";
+  const accessCode =
+    mallId && typeof input.accessCode === "string"
+      ? input.accessCode.trim().toUpperCase()
+      : "";
   ensure(
     one("SELECT id FROM stores WHERE id=?", sid),
     "픽업점을 선택해 주세요.",
   );
+  // 폐쇄몰·라이브 구매는 고객이 들어온 가맹점에 귀속된다(서버가 채운 entryStore).
+  if (input.entryStore !== undefined)
+    ensure(
+      !!input.entryStore && input.entryStore === sid,
+      input.entryStore
+        ? "들어온 가맹점에서만 주문할 수 있어요. 다른 점포는 그 가맹점의 링크나 QR로 들어와 주세요."
+        : "가맹점에서 받은 링크나 QR로 들어와 주세요.",
+      403,
+    );
   ensure(
     Array.isArray(input.items) &&
       input.items.length > 0 &&
@@ -72,7 +88,13 @@ export function buy(user: Row, input: Row, commit: boolean) {
   );
   const key = commit ? str(input.key) : "";
   const signature = createHash("sha256")
-    .update(JSON.stringify([sid, input.items, coupon]))
+    .update(
+      JSON.stringify(
+        mallId
+          ? [sid, input.items, coupon, mallId, accessCode]
+          : [sid, input.items, coupon],
+      ),
+    )
     .digest("hex");
   if (commit) {
     const prev = one(
@@ -89,6 +111,16 @@ export function buy(user: Row, input: Row, commit: boolean) {
       return JSON.parse(prev.result);
     }
   }
+  ensure(
+    !mallId || (mallId === sid && publicMall(mallId)),
+    "공개된 콘브리오몰의 픽업점인지 확인해 주세요.",
+    409,
+  );
+  ensure(
+    !mallId || !coupon,
+    "콘브리오몰 할인과 결제 쿠폰은 함께 적용되지 않습니다.",
+  );
+  const eligible = mallId ? mallAccess(sid, accessCode) : undefined;
   const discountCoupon = coupon
     ? one(
         "SELECT amount,storeId FROM coupons WHERE code=? AND kind='discount' AND enabled=1 AND (expires='' OR expires>=?)",
@@ -101,6 +133,15 @@ export function buy(user: Row, input: Row, commit: boolean) {
     !discountCoupon?.storeId || discountCoupon.storeId === sid,
     "이 쿠폰은 발급한 픽업점의 주문에만 사용할 수 있습니다.",
   );
+  // 할인 쿠폰은 회원당 한 번만 쓸 수 있다(환불 완료된 주문은 제외).
+  ensure(
+    !discountCoupon || !couponUsed(user.id, str(coupon, 32)),
+    "이미 사용한 쿠폰입니다. 쿠폰은 회원당 한 번 사용할 수 있어요.",
+    409,
+  );
+  // 할인가: 초대 회원이거나 이 점포의 쿠폰·추천 링크로 들어온 경우.
+  const offer = typeof input.offerCode === "string" ? input.offerCode : "";
+  const memberOk = mallId ? undefined : memberPrice(user, sid, offer);
   const shows = broadcasts(),
     seen = new Set<string>(),
     lines: Row[] = [];
@@ -132,7 +173,14 @@ export function buy(user: Row, input: Row, commit: boolean) {
     );
     seen.add(productId + ":" + date);
     ensure(a.stock >= quantity, p.name + "의 남은 수량을 확인해 주세요.", 409);
-    const { price, priceType, broadcastId } = sale(user, p, sid, shows);
+    const { price, priceType, broadcastId } = sale(
+      user,
+      p,
+      sid,
+      shows,
+      eligible,
+      memberOk,
+    );
     ensure(
       raw.price === price,
       "적용 가격이 변경되었습니다. 장바구니에서 새 금액을 확인해 주세요.",
@@ -220,7 +268,7 @@ export function buy(user: Row, input: Row, commit: boolean) {
         0,
       ),
       created: now(),
-      coupon,
+      coupon: accessCode && eligible ? accessCode : coupon,
     };
     insert("orders", order);
     for (const l of contents) {
@@ -252,7 +300,11 @@ export function buy(user: Row, input: Row, commit: boolean) {
     notice(
       user.id,
       "주문 접수",
-      contents.map((l) => l.name).join(", ") + " 주문이 접수됐어요. 수령일 " + date + " · 수령번호 " + group.code,
+      contents.map((l) => l.name).join(", ") +
+        " 주문이 접수됐어요. 수령일 " +
+        date +
+        " · 수령번호 " +
+        group.code,
       "#orders",
     );
     orders.push({
@@ -262,6 +314,7 @@ export function buy(user: Row, input: Row, commit: boolean) {
     });
   }
   const result = { ...summary, orders };
+  if (!mallId && offer) rememberOffer(user, sid, offer);
   insert("payments", {
     userId: user.id,
     key,
@@ -471,6 +524,12 @@ export function fulfill(user: Row, b: Row) {
         ? settings.reward
         : 0;
     const extra = Math.max(0, n - 1) * settings.extra;
+    const rate = shareRate(storeId);
+    const shareBase = one(
+      "SELECT COALESCE(sum(o.total - COALESCE((SELECT sum(r.amount) FROM refunds r WHERE r.orderId=o.id AND r.status='approved'),0)),0) AS amount FROM orders o WHERE o.groupId=? AND o.status='ready'",
+      group.id,
+    )!.amount;
+    const shareAmount = Math.floor((shareBase * rate) / 10000);
     insert("settlements", {
       id: id("settle"),
       storeId,
@@ -479,10 +538,18 @@ export function fulfill(user: Row, b: Row) {
       handling: settings.handling,
       extra,
       reward,
-      total: settings.handling + extra + reward,
+      shareRate: rate,
+      shareBase,
+      shareAmount,
+      total: settings.handling + extra + reward + shareAmount,
       status: "pending",
     });
-    notice(group.userId, "수령 완료", "오늘도 콘브리오와 함께해 주셔서 고마워요.", "#orders");
+    notice(
+      group.userId,
+      "수령 완료",
+      "오늘도 콘브리오와 함께해 주셔서 고마워요.",
+      "#orders",
+    );
   } else {
     ensure(
       ["paid", "ready"].includes(group.status) && date <= day(),
@@ -559,7 +626,12 @@ export function refund(user: Row, b: Row) {
   notice(
     o.userId,
     "환불 승인",
-    i.name + " " + r.quantity + "개 환불 " + amount.toLocaleString("ko-KR") + "원이 승인됐어요.",
+    i.name +
+      " " +
+      r.quantity +
+      "개 환불 " +
+      amount.toLocaleString("ko-KR") +
+      "원이 승인됐어요.",
     "#orders",
   );
   run(
@@ -593,30 +665,55 @@ export function refund(user: Row, b: Row) {
     )
   ) {
     run("UPDATE pickupGroups SET status='refunded' WHERE id=?", o.groupId);
-    const settlement = one(
-      "SELECT * FROM settlements WHERE groupId=?",
-      o.groupId,
-    );
-    if (settlement && settlement.total > 0) {
-      if (settlement.status === "paid") {
-        insert("settlements", {
-          id: id("adjust"),
-          storeId: o.storeId,
-          groupId: o.groupId + "-refund",
-          date: day(),
-          handling: 0,
-          extra: 0,
-          reward: 0,
-          adjustment: -settlement.total,
-          total: -settlement.total,
-          status: "pending",
-        });
-      } else
-        run(
-          "UPDATE settlements SET adjustment=adjustment-total,total=0 WHERE id=?",
-          settlement.id,
-        );
-    }
   }
+  const settlement = one(
+    "SELECT * FROM settlements WHERE groupId=?",
+    o.groupId,
+  );
+  if (settlement) adjustStoreSettlement(settlement, r.id, amount);
   return { amount };
+}
+
+function adjustStoreSettlement(
+  settlement: Row,
+  refundId: string,
+  amount: number,
+) {
+  const complete = !one(
+    "SELECT 1 FROM orders WHERE groupId=? AND status!='refunded'",
+    settlement.groupId,
+  );
+  const base = Math.max(0, settlement.shareBase - amount);
+  const share = Math.floor((base * settlement.shareRate) / 10000);
+  const outstanding =
+    settlement.status === "paid"
+      ? settlement.handling +
+        settlement.extra +
+        settlement.reward +
+        settlement.adjustment +
+        settlement.shareAmount
+      : settlement.total;
+  const adjustment = complete ? outstanding : settlement.shareAmount - share;
+  if (settlement.status === "paid" && adjustment) {
+    insert("settlements", {
+      id: id("adjust"),
+      storeId: settlement.storeId,
+      groupId: settlement.groupId + "-" + refundId,
+      date: day(),
+      handling: 0,
+      extra: 0,
+      reward: 0,
+      adjustment: -adjustment,
+      total: -adjustment,
+      status: "pending",
+    });
+  }
+  run(
+    "UPDATE settlements SET shareBase=?,shareAmount=?,total=CASE WHEN status='paid' THEN total ELSE total-? END,adjustment=CASE WHEN status='paid' THEN adjustment ELSE adjustment-? END WHERE id=?",
+    base,
+    share,
+    adjustment,
+    complete ? adjustment - settlement.shareAmount : 0,
+    settlement.id,
+  );
 }

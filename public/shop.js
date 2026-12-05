@@ -1,6 +1,18 @@
 import { requestKey } from "./request-key.js";
+import { nearbyPage, bindNearby } from "./nearby.js";
+import { buildingHome, buildingFloor, buildingNav, floorContext } from "./building.js";
+import { mallPage, bindMall } from "./mall.js";
+import { startLiveDock } from "./live-dock.js";
+import { loginGallery, bindLoginGallery } from "./login-gallery.js";
+import { buyerAppeal, buyerExtras } from "./appeal.js";
+import { kindChips } from "./kinds.js";
+import { gbCard, gbToolbar, gbGridClass, bindGroupbuy } from "./groupbuy.js";
+import "./live-stage.js";
+import { watchMarkup } from "./live-watch.js";
+import { disposeStream, mountStream, streamMarkup } from "./stream-player.js";
 import {
-  entrance,
+  bindPageDots,
+  floatingActions,
   franchise,
   franchiseNav,
   inquiryPage,
@@ -18,6 +30,8 @@ let data,
   detailQty = 1;
 const params = new URLSearchParams(location.search);
 const initialInvite = params.get("invite") || "";
+const mallId = params.get("mall") || "";
+const mallCode = params.get("coupon") || initialInvite || params.get("ref") || "";
 const source = params.get("source") || "";
 const firstStore = params.get("store");
 let selectedStore = firstStore || read("pickup", "");
@@ -171,7 +185,11 @@ const store = () =>
   data.stores.find((s) => s.id === data.storeId) || data.stores[0] || {};
 const findProduct = (id) => data.products.find((p) => p.id === id);
 const findBroadcast = (id) => data.broadcasts.find((b) => b.id === id);
-const cartKey = () => `cart:${data.user?.id || "guest"}:${data.storeId}`;
+// 가맹점 링크·QR·초대 코드로 들어온 점포(서버 계산). 고객은 이 점포들 사이에서만 바꿀 수 있다.
+const enteredStores = () =>
+  data.stores.filter((s) => (data.entryStores || []).includes(s.id));
+const cartKey = (userId = data.user?.id || "guest", storeId = data.storeId) =>
+  `cart:${userId}:${storeId}${mallId ? ":mall" : ""}`;
 const cart = () => read(cartKey(), []);
 function writeCart(items) {
   save(cartKey(), items);
@@ -236,6 +254,7 @@ function nav(active, mobile = false) {
     ? shopNav
     : topNav.map(([key, label]) => [key, "", label]);
   return items
+    .filter(([key]) => !(mallId && key === "stores"))
     .map(
       ([key, im, label]) =>
         `<a class="${key === active ? "on" : ""}" ${key === active ? 'aria-current="page"' : ""} href="#${key}">${mobile ? icon(im, 21) : ""}${label}</a>`,
@@ -243,11 +262,18 @@ function nav(active, mobile = false) {
     .join("");
 }
 function brand() {
-  return `<a href="#home" class="brand" aria-label="${esc(data.brand.name)} 홈"><img class="wordmark" src="${imageUrl(data.brand.wordmark || "/media/wordmark.webp")}" alt="${esc(data.brand.name)} CON BRIO"></a>`;
+  return `<a href="/" class="brand" aria-label="${esc(data.brand.name)} 홈"><img class="wordmark" src="${imageUrl(data.brand.wordmark || "/media/wordmark.webp")}" alt="${esc(data.brand.name)} CON BRIO"></a>`;
 }
 function shell(body) {
   const active = pagePart() === "product" ? "shop" : pagePart();
-  return `<div class="shop"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<nav class="desk-nav" aria-label="주요 메뉴">${nav(active)}</nav><div class="head-acts"><button class="place" type="button" data-shop="stores" aria-label="내 픽업점 선택">${icon("pin", 16)}<span>${esc(store().name || "픽업점 선택")}</span>${icon("down", 13)}</button><button class="ib" data-shop="search" aria-label="상품 검색">${icon("search")}</button>${data.user ? `<a class="ib" href="#inbox" aria-label="알림함 ${unread()}개 새 알림">${icon("bell")}${unread() ? `<span class="qty-badge">${unread()}</span>` : ""}</a>` : ""}<a class="ib" href="#cart" aria-label="장바구니 ${quantity()}개">${icon("bag")}${quantity() ? `<span class="qty-badge">${quantity()}</span>` : ""}</a><a class="ib account" href="#my" aria-label="마이페이지">${icon("user")}</a></div></div></header><div class="${pagePart() === "home" ? "home-sections" : "wrap main-area"}">${body}</div><footer class="footer"><div class="wrap foot-inner"><div>${brand()}<p>${esc(data.brand.slogan || "함께 담고, 동네에서 만나요.")}</p></div><div>${esc(store().name)} · ${esc(store().hours || "수령 시간은 점포별 안내")}<br><a href="#help">고객센터 · 자주 묻는 질문</a> · <button class="text-link" data-shop="ticket">1:1 문의</button> · <button class="text-link" data-shop="share">콘브리오 공유하기</button><br><a href="#entry">서비스 선택</a> · <a href="#franchise">가맹점 안내</a> · <a href="#terms">이용약관</a> · <a href="#privacy"><strong>개인정보처리방침</strong></a></div></div></footer><div class="mobile-dock"><div class="shop-float"><a class="live-shortcut" href="#live" aria-label="본사 라이브 바로가기">${icon("live", 23)}<span>LIVE</span></a><button class="contact" data-shop="ticket" aria-label="문의하기">${icon("chat", 21)}<span>문의하기</span></button></div><nav class="bottom-nav" aria-label="모바일 메뉴">${nav(active, true)}</nav></div></div>`;
+  if (pagePart() === "login") {
+    const label = route === "login/register" ? "회원가입 양식" : "로그인 양식";
+    return `<div class="shop account-view"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<button class="account-jump" type="button" data-shop="account-fields">${label} ↓</button></div></header><div class="wrap main-area">${body}</div></div>`;
+  }
+  const floor = {product:"market",search:"market",regular:"market",extra:"market",wish:"market",cart:"pickup",orders:"pickup",stores:"pickup","choose-store":"pickup",my:"pickup",inbox:"pickup",help:"pickup",contact:"pickup",story:"roof",terms:"roof",privacy:"roof"}[pagePart()];
+  if (floor) body=floorContext(floor,data.appearance?.buildingStyle)+body;
+  const pickupControl = mallId || active==="mall-stores" ? "" : `<button class="place" type="button" data-shop="stores" aria-label="내 픽업점 선택">${icon("pin",16)}<span>${esc(store().name || "픽업점 선택")}</span>${icon("down",13)}</button>`;
+  return `<div class="shop"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<nav class="desk-nav" aria-label="주요 메뉴">${nav(active)}</nav><div class="head-acts">${pickupControl}<button class="ib" data-shop="search" aria-label="상품 검색">${icon("search")}</button>${data.user ? `<a class="ib" href="#inbox" aria-label="알림함 ${unread()}개 새 알림">${icon("bell")}${unread() ? `<span class="qty-badge">${unread()}</span>` : ""}</a>` : ""}<a class="ib" href="#cart" aria-label="장바구니 ${quantity()}개">${icon("bag")}${quantity() ? `<span class="qty-badge">${quantity()}</span>` : ""}</a><a class="ib account" href="#my" aria-label="마이페이지">${icon("user")}</a></div></div></header><div class="${pagePart() === "home" ? "home-sections" : "wrap main-area"}">${body}</div><footer class="footer"><div class="wrap foot-inner"><div>${brand()}<p>${esc(data.brand.slogan || "함께 담고, 동네에서 만나요.")}</p></div><div>${esc(store().name)} · ${esc(store().hours || "수령 시간은 점포별 안내")}<br><a href="#help">고객센터 · 자주 묻는 질문</a> · <button class="text-link" data-shop="ticket">1:1 문의</button> · <button class="text-link" data-shop="share">콘브리오 공유하기</button><br><a href="#entry">건물 전체 보기</a> · <a href="#franchise">가맹점 안내</a> · <a href="#terms">이용약관</a> · <a href="#privacy"><strong>개인정보처리방침</strong></a></div></div></footer><div class="mobile-dock">${mallId ? "" : floatingActions()}<nav class="bottom-nav" aria-label="모바일 메뉴">${nav(active, true)}</nav></div></div>`;
 }
 function page(title, lead, body, narrow = false) {
   return `<section class="subpage${narrow ? " narrow" : ""}"><a class="crumb" href="#home">${icon("back", 14)}홈</a><div class="page-head"><h1 class="page-title">${esc(title)}</h1>${lead ? `<p class="page-lead">${esc(lead)}</p>` : ""}</div>${body}</section>`;
@@ -267,25 +293,24 @@ const stockFor = (p, date) => Number(p?.stocks?.[date] ?? p?.stock ?? 0);
 function isOpen(p) {
   return p.stock > 0 && (!p.deadline || Date.parse(p.deadline) > Date.now());
 }
+function productPriceLabel(p) {
+  if (data.mall && p.priceType === "member") return "몰 할인가";
+  if (data.mall && p.priceType === "regular") return "정가";
+  return priceName[p.priceType] || "";
+}
 function productCard(p) {
-  const available = isOpen(p),
-    href = "#product/" + encodeURIComponent(p.id);
-  const type =
-    p.priceType === "live"
-      ? "라이브 특가"
-      : p.category === "regular"
-        ? "상시 판매"
-        : "공동구매";
-  return `<article class="product"><div class="pic"><a href="${href}" aria-label="${esc(p.name)} 상세 보기"><img src="${imageUrl(p.image)}" alt="${esc(p.name)}" loading="lazy" width="508" height="508"></a><span class="badge ${p.priceType === "live" ? "live" : ""}">${available ? type : p.saleStart > koreaDay() ? "판매 예정" : "마감"}</span>${wishButton(p)}${available ? `<button class="add" data-shop="quick" data-id="${esc(p.id)}" aria-label="${esc(p.name)} 담기">${icon("plus", 19)}</button>` : ""}</div><div class="content"><a href="${href}"><h3>${esc(p.name)}</h3></a><p class="unit">${esc(p.unit)}</p><p class="price"><strong>${money(p.price)}</strong><small>${priceName[p.priceType] || ""}</small></p><div class="card-meta">${icon("bag", 14)}${dateLabel(p.date)} 픽업</div><div class="card-meta">${icon("clock", 14)}${timeLabel(p.deadline)} 마감</div></div></article>`;
+  return gbCard(p, { esc, money, imageUrl, icon, isOpen, dateLabel, today: koreaDay(), wishButton, priceLabel: productPriceLabel, quick: !data.mall?.preview, mall: !!data.mall });
 }
 const grid = (items) =>
   items.length
-    ? `<div class="products">${items.map(productCard).join("")}</div>`
+    ? `<div class="${gbGridClass()}">${items.map(productCard).join("")}</div>`
     : empty(
         "이 점포에 등록된 상품이 없습니다.",
         "다른 픽업점을 선택해 보세요.",
         btn("픽업점 선택", "stores"),
       );
+// 목록 화면: 개수·카드형/리스트형 전환 + 상품 목록.
+const catalog = (items, label = "상품") => (items.length ? gbToolbar(items.length, label) : "") + grid(items);
 function bestBroadcast() {
   return (
     data.broadcasts.find((b) => b.state === "live") ||
@@ -306,7 +331,7 @@ function shoppingDay(day) {
       koreaDay(p.deadline) >= day,
   );
 }
-function dateBar(selected) {
+function dateBar(selected, kind = "") {
   const days = Array.from({ length: 7 }, (_, i) =>
     new Date(Date.parse(selected + "T00:00:00Z") + (i - 3) * 86400000)
       .toISOString()
@@ -318,11 +343,11 @@ function dateBar(selected) {
         "ko-KR",
         { weekday: "short", timeZone: "Asia/Seoul" },
       );
-      return `<a href="#shop/day/${day}" aria-label="${dateLabel(day)} 공구" ${day === selected ? 'aria-current="date"' : ""}><small>${day === koreaDay() ? "오늘" : weekday}</small><strong>${Number(day.slice(8))}</strong></a>`;
+      return `<a href="#shop/day/${day}${kind ? "/" + encodeURIComponent(kind) : ""}" aria-label="${dateLabel(day)} 공구" ${day === selected ? 'aria-current="date"' : ""}><small>${day === koreaDay() ? "오늘" : weekday}</small><strong>${Number(day.slice(8))}</strong></a>`;
     })
     .join("")}</nav>`;
 }
-function dailyPage(arg) {
+function dailyPage(arg, inBuilding = false) {
   const today = koreaDay(),
     daily = data.products.filter((p) => p.category === "daily");
   const past = arg === "past",
@@ -354,6 +379,20 @@ function dailyPage(arg) {
     );
   }
   const items = shoppingDay(day);
+  if (inBuilding) {
+    const kinds = [...new Set([...(data.kinds || []), ...daily.map(p => p.kind || "기타")])];
+    const selected = kinds.find(k => encodeURIComponent(k) === route.split("/")[3]) || "";
+    const shown = selected ? items.filter(p => (p.kind || "기타") === selected) : items;
+    const suffix = selected ? "/" + encodeURIComponent(selected) : "";
+    const calendar = `<section class="brio-calendar"><div class="brio-section-head"><h2>${day.slice(0,4)}년 ${Number(day.slice(5,7))}월</h2><div><a href="#shop/day/${today}${suffix}">오늘</a><label>날짜 선택 <input type="date" aria-label="공구 판매일 직접 선택" data-sale-date data-kind-suffix="${esc(suffix)}" value="${day}"></label></div></div>${dateBar(day,selected)}</section>`;
+    if (data.gate) return calendar + floorAccess("market");
+    // 카테고리 칩: 이 판매일에 상품이 있는 분류만 개수와 함께 보여준다.
+    const counted = (k) => (k ? items.filter(p => (p.kind || "기타") === k).length : items.length);
+    const filters = ["", ...kinds].filter(k => !k || k === selected || counted(k)).map(k => `<a href="#shop/day/${day}${k ? "/" + encodeURIComponent(k) : ""}" ${k===selected?'aria-current="true"':""}>${esc(k || "전체")} <small>${counted(k)}</small></a>`).join("");
+    return calendar + `<nav class="brio-kinds" aria-label="상품 카테고리">${filters}</nav><div class="brio-section-head"><div><small>${esc(store().name)} · 판매일 기준</small><h2>${dateLabel(day)} ${esc(selected || "전체 상품")}</h2></div></div>`
+      + (shown.length ? catalog(shown) : empty("이 조건의 공구가 없습니다.", "다른 판매일이나 카테고리를 선택해 보세요.", link("전체 상품 보기","shop/day/"+day)))
+      + '<a class="brio-text-link" href="#shop/past">지난 공구 모아보기 →</a>';
+  }
   return page(
     "오늘의 공구",
     store().name + "의 공동구매를 판매일별로 살펴보세요.",
@@ -361,7 +400,7 @@ function dailyPage(arg) {
       `<section class="calendar-box"><div class="calendar-heading"><h2>${day.slice(0, 4)}년 ${Number(day.slice(5, 7))}월</h2><label>날짜 선택 <input type="date" aria-label="공구 판매일 직접 선택" data-sale-date value="${day}"></label></div>${dateBar(day)}</section>` +
       sectionTop(dateLabel(day) + " 공구", items.length + "개 상품") +
       (items.length
-        ? grid(items)
+        ? `<div data-kind-scope>${kindChips(items, data.kinds)}${catalog(items)}</div>`
         : empty(
             "이 날짜에 등록된 공구가 없습니다.",
             "다른 판매일을 선택하거나 지난 공구를 살펴보세요.",
@@ -372,11 +411,36 @@ function dailyPage(arg) {
 function pickupSteps() {
   return `<ol class="pickup-steps"><li><strong>오늘의 공구에서 고르고</strong><span>구성과 마감 시간을 보고 필요한 만큼 담으세요.</span></li><li><strong>우리 동네 픽업점을 정하고</strong><span>결제할 때 방문하기 좋은 점포와 수령일을 선택하세요.</span></li><li><strong>준비 알림이 오면 찾으세요</strong><span>점포에서 수령번호나 QR을 보여주면 됩니다.</span></li></ol>`;
 }
+function floorAccess(floor) {
+  const market = floor === "market", destination = market ? "shop" : "floor/studio";
+  const demo = data.demo && data.stores[0];
+  return `<section class="brio-access"><h2>내 가맹점의 ${market ? "공구 상품" : "방송"} 보기</h2><p>매장에서 받은 링크나 QR로 들어오면 해당 점포의 ${market ? "판매 상품과 픽업 일정" : "방송 편성과 소개 상품"}을 확인할 수 있어요. 초대 코드가 있다면 계정에 등록해 주세요.</p><div class="brio-actions">${link(data.user ? "초대 코드 등록" : "로그인·가입",data.user ? "my" : "login",true)}${link("픽업점 찾기","stores")}${demo ? `<a href="/?store=${encodeURIComponent(demo.id)}&source=storeqr#${destination}">${esc(demo.name)} 시연 보기</a>` : ""}</div></section>`;
+}
+function studioListings() {
+  if (data.gate) return floorAccess("studio");
+  const states = [
+    ["방송 중", ["live","paused"]], ["다음 방송", ["scheduled","rehearsal"]], ["지난 방송", ["vod","ended","processing"]],
+  ];
+  const rows = states.map(([title, statuses]) => {
+    const shows = data.broadcasts.filter(b => statuses.includes(b.state)).sort((a,b) => title === "지난 방송" ? Date.parse(b.start)-Date.parse(a.start) : Date.parse(a.start)-Date.parse(b.start));
+    if (!shows.length) return "";
+    return `<section class="brio-list"><h2>${title}</h2>${shows.map(b=>`<a href="#live/${encodeURIComponent(b.id)}"><div><small>${esc(stateName[b.state] || title)} · ${esc(timeLabel(b.start))}</small><strong>${esc(b.title)}</strong></div><span aria-hidden="true">↗</span></a>`).join("")}</section>`;
+  }).join("");
+  return rows || '<section class="brio-access"><h2>새 방송을 준비하고 있어요.</h2><p>다음 편성이 등록되면 이곳에서 확인할 수 있습니다.</p><a href="#shop">오늘의 공구 둘러보기 →</a></section>';
+}
+function gatePage(part) {
+  const what = part === "live" ? "본사 라이브" : part === "mall" ? "콘브리오몰" : "공동구매";
+  const demoStore = data.stores[0];
+  return `<section class="gate-hero"><div class="gate-inner"><p class="overline">${icon("pin", 18)} 가맹점 전용 장보기</p><h1>${what}는<br>우리 동네 가맹점을 통해 열려요.</h1><p>콘브리오의 공동구매와 본사 라이브, 콘브리오몰은 단골 가맹점에서 받은 링크나 QR, 초대 코드로 들어온 고객만 보고 구매할 수 있어요. 주문은 들어온 가맹점에서 픽업하고, 그 가맹점의 주문으로 처리됩니다.</p>
+    <ol class="gate-ways"><li><strong>매장 QR 찍기</strong><span>가맹점 계산대나 안내판의 QR을 휴대폰 카메라로 찍어 주세요.</span></li><li><strong>점주님이 보낸 링크 열기</strong><span>단톡방이나 문자로 받은 콘브리오 링크를 누르면 바로 열려요.</span></li><li><strong>초대 코드로 가입하기</strong><span>가맹점에서 받은 초대 코드를 가입할 때 입력하면 회원가도 함께 열려요.</span></li></ol>
+    <div class="actions">${data.user ? link("내 정보에서 초대 코드 등록", "my", true) : link("초대 코드로 가입하기", "login", true)}${data.demo && demoStore ? `<a class="btn" href="/?store=${encodeURIComponent(demoStore.id)}&source=storeqr">시연: ${esc(demoStore.name)} 링크로 들어가기</a>` : ""}</div></div></section>
+    <section class="chapter"><div class="chapter-inner">${sectionTop("콘브리오 가맹점", "가까운 가맹점에 방문해 QR이나 링크를 받아 보세요.")}<div class="location-grid">${data.stores.map((s) => `<article class="location-card"><div class="kicker">${icon("pin", 17)}${esc(s.region)}</div><h2>${esc(s.name)}</h2><p>${esc(s.address)}</p><dl><dt>운영 시간</dt><dd>${esc(s.hours)}</dd>${s.phone ? `<dt>연락처</dt><dd><a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></dd>` : ""}</dl></article>`).join("")}</div></div></section>` + buyerAppeal() + buyerExtras(data.user);
+}
 function storesPage() {
   return page(
     "픽업점 찾기",
     "점포를 선택하면 그곳에서 받을 수 있는 상품과 일정이 표시됩니다.",
-    `<div class="location-grid">${data.stores.map((s) => `<article class="location-card"><div class="kicker">${icon("pin", 17)}${esc(s.region)}</div><h2>${esc(s.name)}</h2><p>${esc(s.address)}</p><dl><dt>픽업 시간</dt><dd>${esc(s.hours)}</dd><dt>운영 형태</dt><dd>${esc(s.type)}</dd></dl>${s.id === data.storeId ? link("이 점포 공구 보기", "shop", true) : btn("이 픽업점 선택", "select-store", `data-id="${esc(s.id)}"`)}</article>`).join("")}</div>`,
+    `<div class="location-grid">${data.stores.map((s) => `<article class="location-card"><div class="kicker">${icon("pin", 17)}${esc(s.region)}</div><h2>${esc(s.name)}</h2><p>${esc(s.address)}</p><dl><dt>픽업 시간</dt><dd>${esc(s.hours)}</dd><dt>운영 형태</dt><dd>${esc(s.type)}</dd></dl>${s.id === data.storeId && !data.gate ? link("이 점포 공구 보기", "shop", true) : (data.entryStores || []).includes(s.id) && data.user?.role === "customer" ? btn("이 점포로 바꾸기", "select-store", `data-id="${esc(s.id)}"`, true) : `<p class="meta">이 가맹점의 링크나 QR, 초대 코드로 들어오면 이곳에서 장볼 수 있어요.</p>${data.demo ? `<a class="btn" href="/?store=${encodeURIComponent(s.id)}&source=storeqr">시연: 이 가맹점 링크로 들어가기</a>` : ""}`}${data.mallStores?.includes(s.id) && (data.entryStores || []).includes(s.id) ? ` <a class="btn" href="/?mall=${encodeURIComponent(s.id)}">콘브리오몰 보기</a>` : ""}</article>`).join("")}</div>`,
   );
 }
 function storyPage() {
@@ -395,7 +459,45 @@ function responsivePhoto(src, desktopSize) {
   if (!widths[src]) return "";
   return `width="${widths[src]}" height="${Math.round((widths[src] * 2) / 3)}" srcset="${src.replace(".webp", "-720.webp")} 720w, ${src} ${widths[src]}w" sizes="(max-width:830px) 100vw, ${desktopSize}"`;
 }
+function homeCalendar() {
+  const days = Array.from({ length: 4 }, (_, index) => {
+    const day = koreaDay(Date.now() + index * 86400000);
+    const count = shoppingDay(day).filter((p) => p.stock > 0).length;
+    return `<a href="#shop/day/${day}"><span>${index === 0 ? "오늘 · " : ""}${dateLabel(day)}</span><strong>${count ? `공구 ${count}개` : "등록된 공구 없음"}</strong>${icon("chevron", 16)}</a>`;
+  });
+  return `<nav class="home-calendar" aria-label="날짜별 공동구매">${days.join("")}</nav>`;
+}
+function homeBroadcastSchedule(featured) {
+  const scheduled = data.broadcasts
+    .filter((b) => b.state === "scheduled" && b.id !== featured?.id)
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+    .slice(0, 2);
+  if (!scheduled.length) return "";
+  return `<div class="home-broadcast-schedule"><h3>이어지는 방송</h3>${scheduled.map((b) => `<a href="#live/${encodeURIComponent(b.id)}"><span><strong>${esc(b.title)}</strong><small>${timeLabel(b.start)}</small></span>${icon("chevron", 17)}</a>`).join("")}</div>`;
+}
+function homePickupAndTools(next) {
+  const location = store();
+  return `<section class="chapter buyer-guide" aria-labelledby="buyer-guide-title"><div class="chapter-inner">
+    <h2 id="buyer-guide-title">내 동네 장보기</h2>
+    <div class="buyer-guide-grid">
+      <article class="buyer-home-store">
+        <p class="overline">${icon("pin", 19)} 선택한 픽업점</p>
+        <h3>${esc(location.name || "가까운 점포를 찾아보세요")}</h3>
+        ${location.address ? `<p>${esc(location.address)}</p>` : ""}
+        ${location.hours ? `<p><strong>픽업 시간</strong> · ${esc(location.hours)}</p>` : ""}
+        ${next ? `<p><strong>${dateLabel(next.date)}</strong> · ${esc(statusName[next.status])}</p>` : ""}
+        <div class="actions">${link("픽업점 찾기", "stores", true)}${link("내 주문·수령번호", "orders")}</div>
+      </article>
+      <nav class="buyer-home-tools" aria-label="장보기 관리">
+        <a href="#wish">${icon("heart", 21)}<span><strong>찜한 상품</strong><small>관심 상품을 한곳에서 확인하세요.</small></span>${icon("chevron", 17)}</a>
+        <a href="#inbox">${icon("bell", 21)}<span><strong>방송·픽업 알림${unread() ? ` · 새 알림 ${unread()}개` : ""}</strong><small>방송 시작과 픽업 준비 소식을 확인하세요.</small></span>${icon("chevron", 17)}</a>
+        <a href="#help">${icon("help", 21)}<span><strong>자주 묻는 질문</strong><small>주문 변경, 수령과 환불이 궁금할 때</small></span>${icon("chevron", 17)}</a>
+      </nav>
+    </div>
+  </div></section>`;
+}
 function home() {
+  const appearance = data.appearance || {};
   const daily = shoppingDay(koreaDay()).filter(isOpen),
     featured = daily[0],
     show = bestBroadcast();
@@ -408,22 +510,31 @@ function home() {
   const extras = next
     ? data.products.filter((p) => isOpen(p) && p.dates.includes(next.date))
     : regular;
-  const photo = featured?.image.endsWith("product-1.webp")
+  const dailyPhoto = featured?.image.endsWith("product-1.webp")
     ? "/media/hero.webp"
     : featured?.image || "/media/neighborhood-pickup.webp";
-  const headline =
+  const photo = appearance.buyerHero || dailyPhoto;
+  const pickupPhoto = appearance.buyerPickup || "/media/neighborhood-pickup.webp";
+  const broadcastPhoto = appearance.buyerBroadcast || show?.image;
+  const dailyHeadline =
     featured?.id === "1"
       ? "제철 딸기 한 바구니,<br>우리 동네에서."
       : featured
         ? esc(featured.name) + "<br>우리 동네에서."
         : "함께 담고,<br>동네에서 만나요.";
-  const hero = `<section class="chapter market-hero" aria-labelledby="home-title"><div class="hero-photo"><img src="${imageUrl(photo)}" ${responsivePhoto(photo, "100vw")} alt="${esc(featured?.name || "동네 픽업점에서 장바구니를 건네는 모습")}" fetchpriority="high"></div><div class="chapter-inner"><p class="overline">${icon("leaf", 18)} ${featured ? "오늘의 제철 공구" : esc(data.brand.name)}</p><h1 id="home-title">${headline}</h1>${featured ? `<p class="feature-product">${esc(featured.name)} · ${esc(featured.unit)}</p><div class="feature-price"><strong>${money(featured.price)}</strong><span>${esc(priceName[featured.priceType])} · ${dateLabel(featured.date)} 픽업</span></div>` : ""}<div class="actions">${link("오늘의 공구 보기", "shop", true)}${link(icon("play", 15) + " 라이브 보기", "live")}</div></div><button class="chapter-next" data-shop="next-chapter" aria-label="아래 오늘의 공동구매로 이동">${icon("down", 24)}</button></section>`;
-  const market = `<section class="chapter market-chapter" id="market-chapter"><div class="chapter-inner">${sectionTop("오늘의 공동구매", dateLabel(koreaDay()) + " · " + store().name, more("날짜별 공구", "shop"))}${daily.length ? grid(daily.slice(0, 4)) : empty("오늘 신청할 공구가 없습니다.", "이전에 진행한 공구를 둘러보세요.", link("지난 공구", "shop/past"))}<div class="market-links">${more("지난 공구 다시 보기", "shop/past")}</div></div></section>`;
+  const headline = appearance.buyerHeadline ? esc(appearance.buyerHeadline) : dailyHeadline;
+  const hero = `<section class="chapter market-hero" aria-labelledby="home-title"><div class="hero-photo"><img src="${imageUrl(photo)}" ${responsivePhoto(photo, "100vw")} alt="${esc(appearance.buyerHero ? "콘브리오의 제철 장보기" : featured?.name || "동네 픽업점에서 장바구니를 건네는 모습")}" fetchpriority="high"></div><div class="chapter-inner"><p class="overline">${icon("leaf", 18)} ${featured ? "오늘의 제철 공구" : esc(data.brand.name)}</p><h1 id="home-title">${headline}</h1>${appearance.buyerIntro ? `<p class="feature-product">${esc(appearance.buyerIntro)}</p>` : ""}${featured ? `<p class="feature-product">${esc(featured.name)} · ${esc(featured.unit)}</p><div class="feature-price"><strong>${money(featured.price)}</strong><span>${esc(priceName[featured.priceType])} · ${dateLabel(featured.date)} 픽업</span></div>` : ""}<div class="actions">${link("오늘의 공구 보기", "shop", true)}${link(icon("play", 15) + " 라이브 보기", "live")}</div></div><button class="chapter-next" data-shop="next-chapter" aria-label="아래 오늘의 공동구매로 이동">${icon("down", 24)}</button></section>`;
+  const market = `<section class="chapter market-chapter" id="market-chapter"><div class="chapter-inner">${sectionTop("오늘의 공동구매", dateLabel(koreaDay()) + " · " + store().name, more("공구 달력", "shop"))}${homeCalendar()}${daily.length ? `<div data-kind-scope data-kind-limit="8">${kindChips(daily, data.kinds)}${grid(daily)}<p class="kind-more" data-kind-more hidden><a class="btn" href="#shop">오늘의 공구 <span data-kind-count>${daily.length}</span>개 모두 보기</a></p></div>` : empty("오늘 신청할 공구가 없습니다.", "원하는 날짜의 공구나 지난 회차를 둘러보세요.", link("지난 공구", "shop/past"))}<div class="market-links">${more("지난 공구 다시 보기", "shop/past")}</div></div></section>`;
   const vod = data.broadcasts.find((b) => b.state === "vod");
   const broadcast = show
-    ? `<section class="chapter broadcast-chapter"><div class="chapter-inner broadcast-panel"><div class="broadcast-image"><img loading="lazy" src="${imageUrl(show.image)}" ${responsivePhoto(show.image, "52vw")} alt="${esc(show.title)} 방송"><a class="screen-play" href="#live/${encodeURIComponent(show.id)}" aria-label="${esc(show.title)} 보기">${icon("play", 30)}</a></div><div><p class="overline">${icon("live", 20)} 본사 LIVE</p><span class="show-state">${esc(stateName[show.state])}</span><h2>${esc(show.title)}</h2><p>${timeLabel(show.start)}</p><div class="actions">${link(show.state === "live" ? "지금 라이브 보기" : "방송 보기", "live/" + show.id, true)}${vod && vod.id !== show.id ? link("지난 방송 다시보기", "live/" + vod.id) : ""}</div></div></div></section>`
+    ? `<section class="chapter broadcast-chapter"><div class="chapter-inner broadcast-panel">
+        <div class="broadcast-image"><img loading="lazy" src="${imageUrl(broadcastPhoto)}" ${responsivePhoto(broadcastPhoto, "52vw")} alt="${esc(show.title)} 방송"><a class="screen-play" href="#live/${encodeURIComponent(show.id)}" aria-label="${esc(show.title)} 보기">${icon("play", 30)}</a></div>
+        <div><p class="overline">${icon("live", 20)} 본사 LIVE</p><span class="show-state">${esc(stateName[show.state])}</span><h2>${esc(show.title)}</h2><p>${timeLabel(show.start)}</p>
+        <div class="actions">${link(show.state === "live" ? "지금 라이브 보기" : "방송 보기", "live/" + show.id, true)}${vod && vod.id !== show.id ? link("지난 방송 다시보기", "live/" + vod.id) : ""}</div>
+        ${homeBroadcastSchedule(show)}</div>
+      </div></section>`
     : "";
-  const pickup = `<section class="chapter pickup-chapter"><div class="chapter-inner story-layout"><div><p class="overline">${icon("pin", 19)} 동네 픽업</p><h2>우리 동네에서<br>만나는 장바구니.</h2>${pickupSteps()}<div class="actions">${link("픽업점 찾기", "stores", true)}${more("콘브리오 소개", "story")}</div></div><img loading="lazy" src="/media/neighborhood-pickup.webp" ${responsivePhoto("/media/neighborhood-pickup.webp", "52vw")} alt="픽업점에서 식재료가 담긴 초록 가방을 건네는 모습"></div></section>`;
+  const pickup = `<section class="chapter pickup-chapter"><div class="chapter-inner story-layout"><div><p class="overline">${icon("pin", 19)} 동네 픽업</p><h2>우리 동네에서<br>만나는 장바구니.</h2>${pickupSteps()}<div class="actions">${link("픽업점 찾기", "stores", true)}${more("콘브리오 소개", "story")}</div></div><img loading="lazy" src="${imageUrl(pickupPhoto)}" ${responsivePhoto(pickupPhoto, "52vw")} alt="픽업점에서 식재료가 담긴 초록 가방을 건네는 모습"></div></section>`;
   const specials = data.products.filter(
     (p) => isOpen(p) && p.priceType !== "regular",
   );
@@ -434,7 +545,7 @@ function home() {
     ? `<section class="chapter pantry-chapter"><div class="chapter-inner">${sectionTop(next ? "이번 픽업에 더 담기" : "언제나 만나는 상품", next ? dateLabel(next.date) + " · " + store().name : "동네 픽업으로 만나는 상시 상품", more(next ? "픽업·주문" : "상시 상품 전체", next ? "orders" : "regular"))}${grid(extras.slice(0, 4))}</div></section>`
     : "";
   const shortcuts = `<nav class="buyer-shortcuts" aria-label="내 장보기 바로가기"><a href="#shop">${icon("shop")}<span>오늘의 공구<strong>${daily.length}개 상품</strong></span></a><a href="#live">${icon("live")}<span>본사 라이브<strong>${show ? esc(stateName[show.state]) : "방송 일정"}</strong></span></a><a href="#stores">${icon("pin")}<span>내 픽업점<strong>${esc(store().name || "점포 선택")}</strong></span></a></nav>`;
-  return hero + shortcuts + market + broadcast + pickup + memberSection + shelf;
+  return hero + shortcuts + market + buyerAppeal() + broadcast + memberSection + shelf + pickup + buyerExtras(data.user) + homePickupAndTools(next);
 }
 
 function listing(kind) {
@@ -470,10 +581,11 @@ function listing(kind) {
                 `<button class="chip ${value === key ? "active" : ""}" aria-pressed="${value === key}" data-shop="filter" data-value="${key}">${label}</button>`,
             )
             .join("")}</div>`
-    }${filtered.length ? grid(filtered) : empty("조건에 맞는 상품이 없습니다.", "다른 검색어나 분류를 선택해 주세요.", link("전체 상품 보기", "shop/all"))}`,
+    }${filtered.length ? `<div data-kind-scope>${kindChips(filtered, data.kinds)}${catalog(filtered)}</div>` : empty("조건에 맞는 상품이 없습니다.", "다른 검색어나 분류를 선택해 주세요.", link("전체 상품 보기", "shop/all"))}`,
   );
 }
 function buyForm(p, mini = false) {
+  if (data.mall?.preview) return '<p class="inline-note">점주 미리보기에서는 전단 내용을 확인할 수 있습니다.</p>';
   if (p.saleStart > koreaDay())
     return `<p class="inline-note">${dateLabel(p.saleStart)}부터 주문할 수 있습니다.</p>`;
   if (!isOpen(p))
@@ -542,10 +654,11 @@ function receiptItem(order, item) {
   };
   return `<div class="receipt-item"><div class="line-row"><p>${esc(item.name)} × ${item.quantity}${item.refunded ? ` (환불 ${item.refunded}개)` : ""}</p>${available && order.status !== "refunded" ? `<button class="text-link" data-shop="refund" data-order="${esc(order.id)}" data-id="${esc(item.productId)}" data-max="${available}">환불 요청</button>` : ""}</div>${requests.map((r) => `<div class="meta">${labels[r.status] || esc(r.status)} · ${r.quantity}개${r.status === "approved" ? ` · ${money(r.amount)}` : ""}${r.reason ? ` · 사유 ${esc(r.reason)}` : ""}${r.status === "rejected" && r.answer ? `<br>본사 답변 · ${esc(r.answer)}` : ""}</div>`).join("")}${pending ? `<p class="meta">요청 중 ${pending}개 · 추가 요청 가능 ${available}개</p>` : ""}</div>`;
 }
-function accountForms() {
-  const username = `<label class="field">아이디<input name="username" type="text" pattern="[a-z0-9._\\-]{3,32}" minlength="3" maxlength="32" required autocomplete="username" autocapitalize="none" spellcheck="false" title="영문 소문자, 숫자, 점, 밑줄, 하이픈 3~32자"></label>`;
-  return `<form data-shop-form="signin" class="panel stack"><h2>내 시연 계정 로그인</h2>${username}<label class="field">비밀번호<input name="password" type="password" minlength="8" maxlength="72" required autocomplete="current-password"></label><button class="btn primary">아이디로 로그인</button></form>
-  <form data-shop-form="signup" class="panel stack"><h2>새 시연 회원 가입</h2><label class="field">이름 또는 닉네임<input name="name" maxlength="35" required autocomplete="nickname"></label>${username}<p class="meta">영문 소문자, 숫자, 점, 밑줄, 하이픈으로 3~32자를 입력해 주세요.</p><label class="field">비밀번호 (8~72자)<input name="password" type="password" minlength="8" maxlength="72" required autocomplete="new-password"></label><label class="field">초대 코드 (선택)<input name="code" value="${esc(initialInvite)}" maxlength="64"></label><p class="meta">운정 시연 초대 코드 · ${esc(data.demoInvite)}</p><button class="btn primary">회원 가입</button></form>`;
+function accountForm(register) {
+  const username = `<label class="field">아이디<input name="username" type="text" pattern="[a-z0-9._\\-]{3,32}" minlength="3" maxlength="32" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="영문·숫자 3~32자"></label>`;
+  const password = `<label class="field">비밀번호<input name="password" type="password" minlength="8" maxlength="72" required autocomplete="${register ? "new-password" : "current-password"}" placeholder="8자 이상"></label>`;
+  if (register) return `<form data-shop-form="signup" class="account-fields"><label class="field">이름 또는 닉네임<input name="name" maxlength="35" required autocomplete="nickname"></label>${username}${password}<label class="field">초대 코드 (선택)<input name="code" value="${esc(initialInvite)}" maxlength="64"></label><button class="btn primary">계정 만들기</button></form>`;
+  return `<form data-shop-form="signin" class="account-fields">${username}${password}<button class="btn primary">로그인</button></form>`;
 }
 function productDetail(id) {
   const p = findProduct(id);
@@ -560,37 +673,65 @@ function productDetail(id) {
   return page(
     p.name,
     `${store().name} 픽업`,
-    `<div class="two-col"><div class="stack"><img class="detail-img" src="${imageUrl(p.image)}" alt="${esc(p.name)}"><div class="panel stack"><h2>상품 안내</h2><p>${esc(p.description || p.name + " " + p.unit)}</p><p class="meta">구성 · ${esc(p.unit)}<br>마감 · ${timeLabel(p.deadline)}<br>픽업 장소 · ${esc(store().address)}<br>수령 가능 시간 · ${esc(store().hours)}</p></div>${comparisonPanel(p)}</div><aside class="panel stack"><p class="kicker">${p.category === "regular" ? "상시 상품" : "오늘의 공동구매"}</p><h2>${esc(p.name)}</h2><p>${esc(p.unit)} · 잔여 ${Number(p.stock)}개</p><div class="price"><strong>${money(p.price)}</strong> <small>${priceName[p.priceType] || ""}</small></div>${optionLinks(p)}${buyForm(p)}<div class="actions">${wishButton(p, true)}${btn(icon("share", 16) + "상품 공유", "share")}</div>${b ? link("관련 방송 보기", "live/" + b.id) : ""}</aside></div>`,
+    `<div class="two-col"><div class="stack"><img class="detail-img" src="${imageUrl(p.image)}" alt="${esc(p.name)}"><div class="panel stack"><h2>상품 안내</h2><p>${esc(p.description || p.name + " " + p.unit)}</p><p class="meta">구성 · ${esc(p.unit)}<br>마감 · ${timeLabel(p.deadline)}<br>픽업 장소 · ${esc(store().address)}<br>수령 가능 시간 · ${esc(store().hours)}</p></div>${comparisonPanel(p)}</div><aside class="panel stack"><p class="kicker">${p.category === "regular" ? "상시 상품" : "오늘의 공동구매"}</p><h2>${esc(p.name)}</h2><p>${esc(p.unit)} · 잔여 ${Number(p.stock)}개</p><div class="price"><strong>${money(p.price)}</strong> <small>${productPriceLabel(p)}</small></div>${optionLinks(p)}${buyForm(p)}<div class="actions">${wishButton(p, true)}${btn(icon("share", 16) + "상품 공유", "share")}</div>${b ? link("관련 방송 보기", "live/" + b.id) : ""}</aside></div>`,
   );
 }
 function livePage(id) {
-  const all = data.broadcasts,
-    b = findBroadcast(id) || bestBroadcast();
+  const b = findBroadcast(id) || bestBroadcast();
   if (!b)
     return page(
       "본사 라이브",
       "방송 일정과 다시보기를 확인하세요.",
       empty("이 점포의 방송이 아직 없습니다."),
     );
-  const subscribed = data.subscriptions.includes(b.id);
-  const showVideo = ["live", "vod"].includes(b.state) && b.video;
-  const selected = data.products.filter((p) => b.productIds.includes(p.id));
-  return page(
-    "본사 라이브",
-    "콘브리오 본사에서 전하는 공동구매 방송",
-    `<div class="two-col"><section class="stack"><div class="player">${showVideo ? `<video controls playsinline preload="metadata" poster="${imageUrl(b.image, "/media/live.webp")}" src="${imageUrl(b.video, "/media/sample.mp4")}"></video>` : `<img src="${imageUrl(b.image, "/media/live.webp")}" alt="${esc(b.title)} 방송 예고">`}</div><div class="panel stack"><div><span class="status">${stateName[b.state] || ""}</span></div><h2>${esc(b.title)}</h2><p>${timeLabel(b.start)} · ${esc(store().name)}</p>${data.demo ? '<p class="inline-note">시연 방송 · 영상과 방송 상태는 로컬 시연용입니다.</p>' : ""}${b.state === "vod" ? '<p class="meta">다시보기 상품은 현재 구매 가격으로 표시합니다.</p>' : ""}<div class="actions">${btn(icon("bell", 16) + (subscribed ? "회차 알림 해제" : "회차 알림 신청"), "subscribe", `data-id="${esc(b.id)}"`)}${btn(icon("share", 16) + "방송 공유", "share")}</div></div></section>${chatPanel(b)}</div><section class="section">${sectionTop("방송 상품", "구성을 확인하고 수령일을 선택하세요.")}${grid(selected)}</section><section class="section">${sectionTop("방송 편성", "예정 방송과 다시보기")}<div class="schedule-row">${all.map((row) => `<a class="entry schedule-card${row.id === b.id ? " on" : ""}" href="#live/${encodeURIComponent(row.id)}" ${row.id === b.id ? 'aria-current="true"' : ""}><span class="badge${row.state === "live" ? " live" : ""}">${stateName[row.state] || ""}</span><h3>${esc(row.title)}</h3><p class="meta">${timeLabel(row.start)}</p></a>`).join("")}</div></section>`,
-  );
+  // 송출 화면: 셀러브릭스 PC·모바일 라이브 화면 구성을 콘브리오 디자인으로 (public/live-watch.js)
+  return watchMarkup({
+    b,
+    data,
+    esc,
+    money,
+    imageUrl,
+    productPriceLabel,
+    isOpen,
+    timeLabel,
+    dateLabel,
+    stateName,
+    store,
+    streamMarkup,
+    cartCount: quantity(),
+    composer: chatComposer(b),
+  });
 }
-function chatPanel(b) {
+/** 채팅 폴링 결과로 ‘지금 소개 중’ 상품과 시청자 수를 새로고침 없이 바꾼다. */
+function updateLiveStage(result) {
+  const stage = root.querySelector("[data-live-stage]");
+  if (!stage) return;
+  if (result.watching) {
+    for (const w of stage.querySelectorAll("[data-live-watching]")) {
+      w.hidden = false;
+      w.querySelector("b").textContent = String(result.watching);
+    }
+    for (const w of stage.querySelectorAll("[data-live-watching-stat]"))
+      w.textContent = String(result.watching);
+  }
+  for (const w of stage.querySelectorAll("[data-live-talkers]"))
+    w.textContent = String(result.talkers || 0);
+  const id = result.featured || "";
+  if (stage.dataset.featured === id) return;
+  stage.dataset.featured = id;
+  for (const r of stage.querySelectorAll("[data-live-product]"))
+    r.classList.toggle("is-featured", r.dataset.liveProduct === id);
+  const tpl = id && stage.querySelector(`template[data-live-card="${CSS.escape(id)}"]`);
+  for (const slot of stage.querySelectorAll("[data-live-featured]"))
+    slot.innerHTML = tpl ? tpl.innerHTML : "";
+}
+function chatComposer(b) {
   const open = ["live", "paused"].includes(b.state);
-  const title =
-    b.state === "vod" || b.state === "ended" ? "채팅 다시보기" : "실시간 채팅";
-  const composer = !open
-    ? `<p class="meta chat-closed">${b.state === "scheduled" ? "방송이 시작되면 채팅을 남길 수 있어요." : "방송이 끝나 채팅이 닫혔어요."}</p>`
+  return !open
+    ? `<p class="meta chat-closed">${b.state === "scheduled" || b.state === "rehearsal" ? "방송이 시작되면 채팅을 남길 수 있어요." : "방송이 끝나 채팅이 닫혔어요."}</p>`
     : data.user
-      ? `<form class="chat-form" data-shop-form="chat" data-id="${esc(b.id)}"><input name="body" maxlength="150" autocomplete="off" required aria-label="채팅 입력" placeholder="${b.state === "paused" ? "방송이 잠시 멈췄어요. 채팅은 남길 수 있어요." : "궁금한 점을 남겨 주세요"}"><button class="btn primary" aria-label="채팅 보내기">${icon("send", 17)}</button></form>`
+      ? `<form class="chat-form" data-shop-form="chat" data-id="${esc(b.id)}"><input name="body" maxlength="150" autocomplete="off" required aria-label="채팅 입력" placeholder="${b.state === "paused" ? "방송이 잠시 멈췄어요. 채팅은 남길 수 있어요." : "채팅을 입력해 주세요"}"><button class="btn primary" aria-label="채팅 보내기">${icon("send", 17)}</button></form>`
       : `<div class="chat-form">${btn("로그인하고 채팅 참여", "login-needed", "", true)}</div>`;
-  return `<aside class="panel chat-panel" data-chat="${esc(b.id)}"><div class="chat-head"><h2>${title}</h2><span class="meta" data-chat-count></span></div><div class="chat-pin" data-chat-pin hidden></div><ol class="chat-list" data-chat-list aria-live="polite" aria-label="채팅 메시지"><li class="meta">채팅을 불러오는 중입니다.</li></ol>${composer}</aside>`;
 }
 let chatTimer = 0,
   chatLast = 0,
@@ -616,6 +757,7 @@ async function pollChat(reset = false) {
       `/api/chat?broadcast=${encodeURIComponent(bid)}&after=${chatLast}`,
     );
     if (!panel.isConnected || chatFor !== bid) return;
+    updateLiveStage(result);
     const nearBottom =
       list.scrollHeight - list.scrollTop - list.clientHeight < 80;
     if (!chatLast) list.innerHTML = "";
@@ -652,7 +794,7 @@ function inboxPage() {
     "알림함",
     "주문·픽업·방송 소식을 모아 보여드려요.",
     list.length
-      ? `<div class="panel notice-list">${unread() ? `<div class="line-row"><span class="meta">읽지 않은 알림 ${unread()}개</span>${btn("모두 읽음", "notices-read")}</div>` : ""}${list.map((n) => `<a class="notice-item${n.read ? "" : " unread"}" href="${/^#[\w/-]+$/.test(n.link || "") ? esc(n.link) : "#inbox"}"><span class="dot" aria-hidden="true"></span><div><strong>${esc(n.title)}</strong><p>${esc(n.body)}</p><time class="meta">${timeLabel(n.created)}</time></div>${icon("chevron", 15)}</a>`).join("")}</div>`
+      ? `<div class="panel notice-list">${unread() ? `<div class="line-row"><span class="meta">읽지 않은 알림 ${unread()}개</span>${btn("모두 읽음", "notices-read")}</div>` : ""}${list.map((n) => `<a class="notice-item${n.read ? "" : " unread"}" href="${/^(?:#[\w/-]+|\/\?(?:mall|store|source)=[\w%&#=-]+)$/.test(n.link || "") ? esc(n.link) : "#inbox"}"><span class="dot" aria-hidden="true"></span><div><strong>${esc(n.title)}</strong><p>${esc(n.body)}</p><time class="meta">${timeLabel(n.created)}</time></div>${icon("chevron", 15)}</a>`).join("")}</div>`
       : empty(
           "새 알림이 없습니다.",
           "주문하거나 회차 알림을 신청하면 여기에서 소식을 받아요.",
@@ -768,12 +910,22 @@ function itemRows(items) {
     })
     .join("");
 }
+// 장바구니는 가맹점마다 따로 담긴다. 다른 가맹점에 담아 둔 상품이 있으면 알려준다.
+function otherCarts() {
+  const others = enteredStores()
+    .filter((s) => s.id !== data.storeId)
+    .map((s) => [s, read(cartKey(undefined, s.id), []).reduce((n, i) => n + i.quantity, 0)])
+    .filter(([, n]) => n > 0);
+  if (!others.length) return "";
+  return `<p class="inline-note">${others.map(([s, n]) => `${esc(s.name)} 장바구니에 ${n}개`).join(", ")}가 따로 담겨 있어요. 주문은 들어온 가맹점별로 결제하고 그 가맹점에서 찾아가요.${data.user?.role === "customer" ? " " + others.map(([s]) => btn(esc(s.name) + "으로 바꾸기", "select-store", `data-id="${esc(s.id)}"`)).join(" ") : ""}</p>`;
+}
 function cartScreen() {
   const items = cart();
   if (!items.length)
     return page(
       "장바구니",
       `${store().name} 픽업`,
+      otherCarts() +
       empty(
         "장바구니가 비어 있어요.",
         "오늘의 공구에서 수령할 상품을 담아보세요.",
@@ -795,7 +947,7 @@ function cartScreen() {
   return page(
     "장바구니",
     `${store().name} · ${uniqueDates.length}회 방문 예정`,
-    `<div class="two-col"><div class="stack">${mismatches.length ? `<div class="panel stack"><p class="warning inline-note">가격·수량 또는 수령 가능 일정이 변경되었습니다.</p>${mismatches.map((i) => `<p>${esc(i.name || findProduct(i.productId)?.name)} · ${money(i.price)} → ${findProduct(i.productId) ? money(findProduct(i.productId).price) : "판매 종료"}</p>`).join("")}${btn("변경 사항 확인하고 장바구니 갱신", "reprice")}</div>` : ""}<section class="panel"><h2>담은 상품</h2>${itemRows(items)}</section></div><aside class="panel stack"><h2>수령·결제</h2><strong>${esc(store().name)}</strong><p class="meta">${esc(store().address)}<br>${esc(store().hours)}</p><p>${uniqueDates.map(dateLabel).join(" / ")}</p><div class="line-row"><span>상품 합계</span><strong>${money(sum)}</strong></div><form data-shop-form="quote" class="stack"><label class="field">할인 쿠폰<input name="coupon" placeholder="쿠폰 코드 입력 (선택)" maxlength="32" value="${esc(q?.coupon || "")}"></label>${data.demo ? '<p class="meta">시연 할인 코드 · PICK500</p>' : ""}<button class="btn primary" ${mismatches.length ? "disabled" : ""}>결제 금액 확인</button></form>${q && !mismatches.length ? `<div class="line-row"><span>쿠폰 할인</span><strong>−${money(q.discount)}</strong></div><div class="line-row"><strong>결제 금액</strong><strong class="total">${money(q.total)}</strong></div>${btn(`${data.demo ? "시연 결제" : "결제"} ${money(q.total)}`, "checkout", "", true)}` : ""}${data.demo ? '<p class="inline-note">시연 결제 · 실제 결제 금액은 청구되지 않습니다.</p>' : ""}</aside></div>`,
+    otherCarts() + `<div class="two-col"><div class="stack">${mismatches.length ? `<div class="panel stack"><p class="warning inline-note">가격·수량 또는 수령 가능 일정이 변경되었습니다.</p>${mismatches.map((i) => `<p>${esc(i.name || findProduct(i.productId)?.name)} · ${money(i.price)} → ${findProduct(i.productId) ? money(findProduct(i.productId).price) : "판매 종료"}</p>`).join("")}${btn("변경 사항 확인하고 장바구니 갱신", "reprice")}</div>` : ""}<section class="panel"><h2>담은 상품</h2>${itemRows(items)}</section></div><aside class="panel stack"><h2>수령·결제</h2><strong>${esc(store().name)}</strong><p class="meta">${esc(store().address)}<br>${esc(store().hours)}</p><p>${uniqueDates.map(dateLabel).join(" / ")}</p><div class="line-row"><span>상품 합계</span><strong>${money(sum)}</strong></div><form data-shop-form="quote" class="stack">${mallId ? '<p class="meta">콘브리오몰에서 적용된 판매가로 결제합니다.</p>' : `<label class="field">할인 쿠폰<input name="coupon" placeholder="쿠폰 코드 입력 (선택)" maxlength="32" value="${esc(q?.coupon || "")}"></label>${data.demo ? '<p class="meta">시연 할인 코드 · PICK500</p>' : ""}`}<button class="btn primary" ${mismatches.length ? "disabled" : ""}>결제 금액 확인</button></form>${q && !mismatches.length ? `<div class="line-row"><span>쿠폰 할인</span><strong>−${money(q.discount)}</strong></div><div class="line-row"><strong>결제 금액</strong><strong class="total">${money(q.total)}</strong></div>${btn(`${data.demo ? "시연 결제" : "결제"} ${money(q.total)}`, "checkout", "", true)}` : ""}${data.demo ? '<p class="inline-note">시연 결제 · 실제 결제 금액은 청구되지 않습니다.</p>' : ""}</aside></div>`,
   );
 }
 function requireLogin(label) {
@@ -833,43 +985,30 @@ function ordersPage() {
     true,
   );
 }
-function loginPage() {
-  if (!data.demo)
-    return page(
-      "회원 로그인",
-      "운영 계정 로그인 준비 중입니다.",
-      link("장보기로 돌아가기", "home"),
-      true,
-    );
-  return page(
-    "로그인·가입",
-    "계정과 초대 회원 자격은 별도로 관리합니다.",
-    `<div class="stack-lg">${
-      data.demo
-        ? `<div class="panel stack"><h2>테스트 로그인</h2>${[
-            [
-              "customer",
-              "user",
-              "이용자 테스트 로그인",
-              "장보기·픽업·회원 자격",
-            ],
-            ["owner", "shop", "점주 테스트 로그인", "우리 점포 입고·픽업·정산"],
-            [
-              "admin",
-              "settings",
-              "최고 관리자 테스트 로그인",
-              "전체 상품·방송·점포 운영",
-            ],
-          ]
-            .map(
-              ([role, im, label, desc]) =>
-                `<button class="login-row" data-shop="login" data-role="${role}">${icon(im, 24)}<span><strong>${label}</strong><small>${desc}</small></span>${icon("chevron", 17)}</button>`,
-            )
-            .join("")}</div>`
-        : ""
-    }${accountForms()}</div>`,
-    true,
-  );
+function loginPage(mode) {
+  const owner = mode === "owner";
+  const register = mode === "register";
+  const title = owner ? "가맹점 로그인" : register ? "콘브리오 회원가입" : "콘브리오 로그인";
+  const social = !owner ? `<div class="social-actions">
+    <button type="button" class="social-login kakao" data-shop="social-login" data-provider="kakao"><b aria-hidden="true">●</b> 카카오로 계속하기</button>
+    <button type="button" class="social-login naver" data-shop="social-login" data-provider="naver"><b aria-hidden="true">N</b> 네이버로 계속하기</button>
+    ${mode==="retry"?'<p role="status">인증이 완료되지 않았습니다. 다시 시도해 주세요.</p>':mode==="connection"?'<p role="status">이 주소의 소셜 로그인 연결을 확인해 주세요.</p>':""}
+  </div>` : "";
+  const test = data.demo ? `<section class="account-test" aria-label="테스트 로그인"><h2>테스트 로그인</h2><div class="account-test-actions">
+    ${[["customer", "구매자"], ["owner", "가맹점주"], ["admin", "최고관리자"]].map(([role, caption]) => `<button type="button" class="btn" data-shop="login" data-role="${role}">${caption}</button>`).join("")}
+  </div><p class="account-feedback" role="status" aria-live="polite"></p></section>` : "";
+  return `<section class="account-shell" aria-labelledby="login-title">
+    ${loginGallery(owner)}
+    <div class="account-card">
+      <nav class="account-roles" aria-label="로그인 유형"><a href="#login" ${!owner ? 'aria-current="page"' : ""}>구매자</a><a href="#login/owner" ${owner ? 'aria-current="page"' : ""}>가맹점주</a></nav>
+      <h1 id="login-title" tabindex="-1">${title}</h1>
+      <p class="meta">${owner ? "가맹점 운영, 주문과 픽업을 관리하세요." : "주문 내역과 픽업 일정을 확인하세요."}</p>
+      ${test}
+      ${social}
+      ${data.demo || owner ? accountForm(register) : ""}
+      ${data.demo && !owner ? `<a class="account-join" href="${register ? "#login" : "#login/register"}">${register ? "이미 계정이 있어요. 로그인" : "처음이신가요? 회원가입"}</a>` : ""}
+    </div>
+  </section>`;
 }
 function myPage() {
   const u = data.user;
@@ -881,8 +1020,8 @@ function myPage() {
   return page(
     "마이페이지",
     "내 회원 자격과 픽업 일정을 확인하세요.",
-    `<div class="stack-lg"><section class="panel stack"><div class="profile"><img src="${imageUrl(u.profileImage, `/media/avatar-${Number(u.avatar) || 1}.webp`)}" alt="내 프로필" data-fallback="${Number(u.defaultAvatar || u.avatar) || 1}"><div><h2>${esc(u.name)} 님</h2><p>${u.role === "admin" ? "최고 관리자" : u.role === "owner" ? "가맹점 점주" : u.invited ? "초대 회원" : "일반 회원"}</p></div></div><div class="actions">${btn("프로필 변경", "profile")}${u.role !== "customer" ? link("운영 대시보드", "ops", true) : ""}${btn("로그아웃", "logout")}</div><nav class="my-shortcuts" aria-label="마이 바로가기"><a href="#inbox">${icon("bell", 18)}알림함${unread() ? `<strong>${unread()}</strong>` : ""}</a><a href="#wish">${icon("heart", 18)}찜한 상품<strong>${(data.wishes || []).length}</strong></a><a href="#orders">${icon("bag", 18)}픽업·주문<strong>${data.orders.length}</strong></a><a href="#help">${icon("help", 18)}고객센터</a></nav></section><div class="paired"><section class="panel stack"><h2>다음 픽업</h2>${upcoming ? `<p>${dateLabel(upcoming.date)} · ${esc(data.stores.find((s) => s.id === upcoming.storeId)?.name)}<br>수령번호 <strong>${esc(upcoming.code)}</strong></p>` : "<p>예정된 픽업이 없습니다.</p>"}${link("주문·취소·환불 조회", "orders")}</section><section class="panel stack"><h2>단골 점포</h2><p>${esc(favorite?.name || "단골 점포를 선택해 주세요.")}</p>${btn("단골 점포 설정", "stores", 'data-favorite="1"')}</section></div>
-  <section class="panel stack"><h2>초대 자격과 쿠폰</h2><p>${u.invited ? "초대 회원가가 적용됩니다." : "유효한 초대 코드를 등록하면 회원가가 열립니다."}</p>${!u.invited ? `<form class="search-form" data-shop-form="invite"><input aria-label="초대 코드" name="code" placeholder="초대 코드 입력" maxlength="64" value="${esc(initialInvite)}" required><button class="btn primary">등록</button></form>` : ""}${u.referral ? `<div>내 추천 코드 <strong>${esc(u.referral)}</strong> ${btn("초대 링크 공유", "share-invite")}</div>` : ""}${data.demo ? `<p class="meta">시연 초대 코드 · ${esc(data.demoInvite)}<br>결제 할인 쿠폰 · PICK500</p>` : ""}</section>
+    `<div class="stack-lg"><section class="panel stack"><div class="profile"><img src="${imageUrl(u.profileImage, `/media/avatar-${Number(u.avatar) || 1}.webp`)}" alt="내 프로필" data-fallback="${Number(u.defaultAvatar || u.avatar) || 1}"><div><h2>${esc(u.name)} 님</h2><p>${u.role === "admin" ? "최고 관리자" : u.role === "owner" ? "가맹점 점주" : u.invited ? "초대 회원" : "일반 회원"}</p></div></div><div class="actions">${btn("프로필 변경", "profile")}${u.role==="customer" ? link("구매자 정보","buyer-profile") : ""}${u.role !== "customer" ? link("운영 대시보드", "ops", true) : ""}${btn("로그아웃", "logout")}</div><nav class="my-shortcuts" aria-label="마이 바로가기"><a href="#inbox">${icon("bell", 18)}알림함${unread() ? `<strong>${unread()}</strong>` : ""}</a><a href="#wish">${icon("heart", 18)}찜한 상품<strong>${(data.wishes || []).length}</strong></a><a href="#orders">${icon("bag", 18)}픽업·주문<strong>${data.orders.length}</strong></a><a href="#help">${icon("help", 18)}고객센터</a></nav></section>${u.role === "customer" ? `<div class="paired"><section class="panel stack"><h2>다음 픽업</h2>${upcoming ? `<p>${dateLabel(upcoming.date)} · ${esc(data.stores.find((s) => s.id === upcoming.storeId)?.name)}<br>수령번호 <strong>${esc(upcoming.code)}</strong></p>` : "<p>예정된 픽업이 없습니다.</p>"}${link("주문·취소·환불 조회", "orders")}</section><section class="panel stack"><h2>단골 점포</h2><p>${esc(favorite?.name || "단골 점포를 선택해 주세요.")}</p>${mallId ? "" : btn("단골 점포 설정", "stores", 'data-favorite="1"')}</section></div>` : ""}
+  <section class="panel stack"><h2>초대 자격과 쿠폰</h2><p>${u.invited ? "초대 코드를 등록한 가맹점에서 회원 할인가가 적용됩니다. 다른 가맹점의 초대 코드도 등록할 수 있어요." : "가맹점에서 받은 초대 코드를 등록하면 그 가맹점에 입장하고 회원 할인가가 열립니다."}</p>${u.role === "customer" ? `<form class="search-form" data-shop-form="invite"><input aria-label="초대 코드" name="code" placeholder="초대 코드 입력" maxlength="64" value="${esc(initialInvite)}" required><button class="btn primary">등록</button></form>` : ""}${u.referral ? `<div>내 추천 코드 <strong>${esc(u.referral)}</strong> ${btn("초대 링크 공유", "share-invite")}</div>` : ""}${data.demo ? `<p class="meta">시연 초대 코드 · ${esc(data.demoInvite)}<br>결제 할인 쿠폰 · PICK500</p>` : ""}</section>
   <section class="panel stack"><h2>관심 방송 · 재공구 신청</h2><div><h3>관심 방송</h3>${data.subscriptions.length ? data.subscriptions.map((id) => `<div class="entry"><a href="#live/${encodeURIComponent(id)}">${esc(findBroadcast(id)?.title || id)} ${icon("chevron", 15)}</a></div>`).join("") : '<p class="meta">알림을 신청한 회차가 없습니다.</p>'}</div><div><h3>재공구 신청</h3>${data.requests.length ? data.requests.map((r) => `<p class="entry">${esc(findProduct(r.productId)?.name || r.name || r.productId)}</p>`).join("") : '<p class="meta">재공구를 신청한 상품이 없습니다.</p>'}</div></section>
   <form data-shop-form="preferences" class="panel stack"><h2>알림 설정</h2>${[
     ["marketing", "광고성 안내 수신 동의"],
@@ -904,9 +1043,11 @@ let afterLogin = "",
   extraDate = "",
   freshAt = 0;
 function openStores(favorite = false) {
+  const ops = ["admin", "owner"].includes(data.user?.role);
+  const list = ops ? data.stores : enteredStores();
   modal(
     favorite ? "단골 점포 설정" : "내 픽업점 선택",
-    `${data.stores.map((s) => `<button class="choice ${s.id === (favorite ? data.user?.favoriteStore : data.storeId) ? "active" : ""}" data-shop="select-store" data-id="${esc(s.id)}" data-favorite="${favorite ? "1" : "0"}"><strong>${esc(s.name)}</strong><span class="meta">${esc(s.region)} · ${esc(s.type)}<br>${esc(s.address)} · ${esc(s.hours)}</span></button>`).join("")}${btn("현재 점포 초대 QR", "store-qr")}`,
+    `${list.length ? "" : '<p class="meta">가맹점에서 받은 링크나 QR로 들어오면 그 점포에서 장볼 수 있어요. 초대 코드가 있다면 마이페이지에서 등록해 주세요.</p>'}${list.length && !ops ? '<p class="meta">링크·QR·초대 코드로 들어온 가맹점만 표시됩니다.</p>' : ""}${list.map((s) => `<button class="choice ${s.id === (favorite ? data.user?.favoriteStore : data.storeId) ? "active" : ""}" data-shop="select-store" data-id="${esc(s.id)}" data-favorite="${favorite ? "1" : "0"}"><strong>${esc(s.name)}</strong><span class="meta">${esc(s.region)} · ${esc(s.type)}<br>${esc(s.address)} · ${esc(s.hours)}</span></button>`).join("")}${btn("현재 점포 초대 QR", "store-qr")}`,
   );
 }
 function openTicket(el) {
@@ -966,6 +1107,7 @@ function joinUrl(hash = route, invite = false) {
       location.origin,
   );
   url.searchParams.set("store", data.storeId);
+  if (data.mall) url.searchParams.set("mall", data.mall.storeId);
   url.searchParams.set("source", invite ? "referral" : "kakao");
   if (invite && data.user?.referral)
     url.searchParams.set("invite", data.user.referral);
@@ -1004,6 +1146,11 @@ async function selectStore(sid, favorite = false) {
     }
     await action("favorite", { storeId: sid });
   }
+  if (mallId && sid !== data.storeId) {
+    const query = new URLSearchParams({ [data.mallStores.includes(sid) ? "mall" : "store"]: sid });
+    location.assign("/?" + query);
+    return;
+  }
   selectedStore = sid;
   save("pickup", sid);
   const url = new URL(location.href);
@@ -1034,14 +1181,26 @@ function mergeGuest(guest, previousStore) {
       });
   }
   writeCart(items);
-  save(`cart:guest:${previousStore}`, []);
+  save(cartKey("guest", previousStore), []);
 }
 async function loginDone(guest, sid) {
   closeModal();
   await loadState();
+  if (!data.user) throw Error("로그인 정보를 유지할 수 없습니다. 브라우저의 쿠키 설정을 확인해 주세요.");
   mergeGuest(guest, sid);
-  const next = data.user?.role === "customer" ? afterLogin || "my" : "ops";
-  afterLogin = "";
+  if (data.user.role !== "customer") return go("ops");
+  return continueBuyer();
+}
+async function continueBuyer() {
+  if (data.user.needsProfile) return go("buyer-profile");
+  if (data.user.needsPickup) {
+    if (!mallId && params.get("catalog")==="mall-stores") return go("mall-stores");
+    if (!mallId || !data.mall) return go("choose-store");
+    await action("choosePickup",{storeId:mallId});
+    await loadState();
+  }
+  const next=afterLogin || (mallId ? "mall" : params.get("catalog")==="mall-stores" ? "mall-stores" : "my");
+  afterLogin="";
   go(next);
 }
 function reconcile() {
@@ -1057,6 +1216,7 @@ function reconcile() {
 function cartPayload() {
   return {
     storeId: data.storeId,
+    ...(mallId ? { mallId, accessCode: mallCode } : {}),
     items: cart().map(({ productId, quantity, date, price }) => ({
       productId,
       quantity,
@@ -1075,16 +1235,27 @@ async function handleClick(el) {
   const { shop: cmd, id, value } = el.dataset;
   switch (cmd) {
     case "drawer": {
-      const links = root.querySelector(".partner-site")
-        ? franchiseNav() +
-          '<a href="#partner-inquiry">가맹 상담</a><a href="#home">구매자 홈</a>'
+      const homeLink = '<a class="drawer-home" href="#entry">메인으로</a>';
+      if (matchMedia("(max-width:830px)").matches || root.querySelector(".brio-house,.brio-floor")) {
+        const account = data.user
+          ? '<a href="#my">마이페이지</a><button type="button" data-shop="logout">로그아웃</button>'
+          : '<a href="#login">로그인</a><a href="#login/register">회원가입</a>';
+        modal("층별 안내", `<nav class="brio-drawer-links" aria-label="층별 안내">${buildingNav()}</nav>
+          <div class="brio-drawer-footer"><nav class="brio-drawer-account" aria-label="계정">${account}</nav>${homeLink}</div>`);
+        dialog.classList.add("nav-drawer","brio-drawer");
+        el.setAttribute("aria-expanded","true");
+        return;
+      }
+      const links = root.querySelector(".brio-house") ? buildingNav() : root.querySelector(".partner-site")
+          ? franchiseNav() +
+            '<a href="#partner-inquiry">가맹 문의</a><a href="#login/owner">가맹점 로그인</a><a href="#home">구매자 홈</a>'
         : nav(pagePart()) +
           '<a href="#my">마이페이지</a><a href="#inbox">알림함</a><a href="#wish">찜한 상품</a><a href="#help">고객센터</a><a href="#franchise">가맹점 안내</a>';
       modal(
         "전체 메뉴",
         '<nav class="drawer-links">' +
           links +
-          '<a href="#entry">서비스 선택</a></nav>',
+          homeLink + "</nav>",
       );
       dialog.classList.add("nav-drawer");
       el.setAttribute("aria-expanded", "true");
@@ -1100,9 +1271,31 @@ async function handleClick(el) {
       });
       return;
     case "stores":
+      if (el.dataset.favorite === "1" && data.user?.role === "customer") return go("choose-store");
       return openStores(el.dataset.favorite === "1");
     case "select-store":
+      if (data.user?.role === "customer" && el.dataset.favorite !== "1" && id !== data.storeId) {
+        await action("choosePickup", { storeId: id });
+        closeModal();
+        const destination = new URL("/", location.origin);
+        destination.searchParams.set("store", id);
+        destination.hash = route || "home";
+        location.replace(destination.href);
+        return;
+      }
       return selectStore(id, el.dataset.favorite === "1");
+    case "choose-pickup": {
+      await action("choosePickup",{storeId:id});
+      selectedStore=id;
+      save("pickup",id);
+      const next=afterLogin || "shop";
+      afterLogin="";
+      const destination = new URL("/", location.origin);
+      destination.searchParams.set("store",id);
+      destination.hash=next;
+      location.replace(destination.href);
+      return;
+    }
     case "search":
       modal(
         "상품 검색",
@@ -1202,21 +1395,53 @@ async function handleClick(el) {
       }
       return;
     }
+    case "account-fields": {
+      const title=root.querySelector("#login-title");
+      title?.focus({preventScroll:true});
+      title?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+      return;
+    }
     case "login-needed":
       return askLogin();
     case "login": {
       const guest = cart(),
         sid = data.storeId;
-      await action("login", { role: el.dataset.role });
-      return loginDone(guest, sid);
+      const feedback = root.querySelector(".account-feedback");
+      if (feedback) feedback.textContent = el.textContent.trim()+" 계정으로 로그인 중입니다.";
+      try {
+        await action("login", { role: el.dataset.role });
+        return await loginDone(guest, sid);
+      } catch (error) {
+        if (feedback) feedback.textContent = error.message;
+        throw error;
+      }
     }
     case "logout":
       await action("logout");
+      closeModal();
       afterLogin = "";
-      go("home");
+      if (pagePart() === "entry") await refresh();
+      else go("entry");
       return;
     case "profile":
       return openProfile();
+    case "social-login": {
+      if (data.socialLogin?.[el.dataset.provider]) {
+        sessionStorage.setItem("conbrio:social-return",JSON.stringify({ next:afterLogin,storeId:data.storeId,mall:mallId,coupon:mallCode,directory:params.get("catalog")==="mall-stores" }));
+        location.assign("/auth/"+el.dataset.provider+"/start");
+        return;
+      }
+      const provider = el.dataset.provider === "kakao" ? "카카오" : "네이버";
+      modal(provider + " 간편로그인", '<p>이 사이트에는 아직 '+provider+' 앱 연결 설정이 없습니다.</p><div class="actions">'+link("아이디로 로그인","login")+link("회원가입","login/register")+'</div>');
+      return;
+    }
+    case "partner-contact":
+      modal("어떤 도움이 필요하세요?", `<div class="contact-choices">
+        <a href="#partner-inquiry"><strong>창업·가맹 상담</strong><span>매장 후보지, 운영 형태와 예상 비용</span></a>
+        <a href="#contact"><strong>콘브리오 이용 문의</strong><span>주문, 픽업, 점포 운영과 서비스 이용</span></a>
+        <a href="#help"><strong>자주 묻는 질문</strong><span>구매와 픽업 안내</span></a>
+      </div>`);
+      return;
     case "avatar":
       return refreshAfter(
         "profile",
@@ -1316,6 +1541,19 @@ async function handleForm(form) {
   const fd = new FormData(form),
     get = (k) => String(fd.get(k) ?? "").trim();
   switch (form.dataset.shopForm) {
+    case "buyer-profile":
+      await action("buyerProfile",{name:get("name"),phone:get("phone"),address:get("address"),kakao:fd.has("kakao")});
+      await loadState();
+      return continueBuyer();
+    case "mall-access": {
+      const url = new URL(location.href);
+      url.searchParams.delete("invite");
+      url.searchParams.delete("ref");
+      url.searchParams.set("coupon", get("accessCode").toUpperCase());
+      url.hash = "mall";
+      location.assign(url);
+      return;
+    }
     case "search":
       return go("search/" + encodeURIComponent(get("query")));
     case "signup":
@@ -1486,26 +1724,6 @@ async function guarded(fn, el) {
 }
 for (const target of [root, dialog]) {
   listen(target, "click", (e) => {
-    const tile = e.target.closest(".entry-tile");
-    if (
-      tile &&
-      e.button === 0 &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      !e.altKey &&
-      !e.shiftKey &&
-      !matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      e.preventDefault();
-      const entranceHash = location.hash;
-      const selected = tile.parentElement.querySelector(".is-chosen");
-      if (selected) return;
-      tile.classList.add("is-chosen");
-      setTimeout(() => {
-        if (tile.isConnected && location.hash === entranceHash) go(tile.hash);
-      }, 180);
-      return;
-    }
     const el = e.target.closest("[data-shop]");
     if (el) {
       e.preventDefault();
@@ -1561,17 +1779,24 @@ root.addEventListener(
 );
 root.addEventListener("change", (event) => {
   if (event.target.matches("[data-sale-date]") && event.target.value)
-    go("shop/day/" + event.target.value);
+    go("shop/day/" + event.target.value + (event.target.dataset.kindSuffix || ""));
 });
 async function fetchState() {
   const query = new URLSearchParams();
   if (selectedStore) query.set("store", selectedStore);
   if (source) query.set("source", source);
   if (initialInvite) query.set("invite", initialInvite);
+  if (mallId) {
+    query.set("mall", mallId);
+    if (params.get("preview") === "1") query.set("preview", "1");
+    if (mallCode) query.set("coupon", mallCode);
+  }
   return api("/api/state?" + query.toString());
 }
 function applyState(response) {
   data = response;
+  document.documentElement.dataset.buildingStyle = data.appearance?.buildingStyle || "classic";
+  document.documentElement.dataset.appFont = data.appearance?.font || "gowunbatang";
   selectedStore = data.storeId;
   save("pickup", selectedStore);
   freshAt = Date.now();
@@ -1580,27 +1805,66 @@ async function loadState() {
   applyState(await fetchState());
 }
 async function render() {
+  disposeStream();
   route =
     location.hash.slice(1) ||
     (params.get("broadcast")
       ? "live/" + encodeURIComponent(params.get("broadcast"))
       : params.get("product")
         ? "product/" + encodeURIComponent(params.get("product"))
-        : ["store", "invite", "source"].some((key) => params.has(key))
+        : params.get("catalog")==="mall-stores" && !mallId
+          ? "mall-stores"
+        : mallId
+          ? "mall"
+          : ["store", "invite", "source"].some((key) => params.has(key))
           ? "home"
           : "entry");
   const [part, arg] = route.split("/");
+  if (part === "auth-complete") {
+    const saved = sessionStorage.getItem("conbrio:social-return");
+    const context = saved ? JSON.parse(saved) : {};
+    if (context.mall && mallId !== context.mall) {
+      const query=new URLSearchParams({mall:context.mall,source:"kakao"});
+      if (context.coupon) query.set("coupon",context.coupon);
+      location.replace("/?"+query+"#auth-complete");
+      return;
+    }
+    if (!context.mall && context.directory && params.get("catalog")!=="mall-stores") {
+      location.replace("/?source=kakao&catalog=mall-stores#auth-complete");
+      return;
+    }
+    sessionStorage.removeItem("conbrio:social-return");
+    if (!data.user) return go("login/retry");
+    afterLogin = context.next || "";
+    if (context.storeId) mergeGuest(read(cartKey("guest",context.storeId),[]),context.storeId);
+    return continueBuyer();
+  }
+  if (part==="mall" && data.mall && data.user?.role==="customer" && (data.user.needsPickup || data.user.needsProfile))
+    return continueBuyer();
   if (part === "entry") {
-    root.innerHTML = entrance();
+    if (mallId) return location.replace("/");
+    root.innerHTML = buildingHome(data.appearance.buildingStyle,esc(data.appearance.slogan),!!data.user);
+    return;
+  }
+  const marketFloor = part === "shop" && !mallId && !["regular","live","all","daily"].includes(arg);
+  if (part === "floor" || marketFloor) {
+    const id = marketFloor ? "market" : arg;
+    let content = "";
+    if (id === "market") content = data.gate && arg === "past" ? floorAccess(id) : dailyPage(arg, true);
+    if (id === "studio") content = studioListings();
+    root.innerHTML = buildingFloor(id,content,data.appearance.buildingStyle) || shell(page("페이지를 찾을 수 없습니다.","",link("건물 전체 보기","entry")));
     return;
   }
   if (part === "franchise") {
-    if (!root.querySelector(".partner-scroll")) root.innerHTML = franchise();
+    if (!root.querySelector(".partner-scroll")) {
+      root.innerHTML = franchise(data.appearance);
+      bindPageDots(root);
+    }
     openChapter(arg || "live");
     return;
   }
   if (part === "partner-inquiry") {
-    root.innerHTML = inquiryPage(data.user);
+    root.innerHTML = inquiryPage(data.user, floorContext("partner",data.appearance.buildingStyle));
     return;
   }
   if (part === "ops") {
@@ -1625,13 +1889,50 @@ async function render() {
     return;
   }
   let body;
-  switch (part) {
+  // 폐쇄몰·라이브커머스는 가맹점 링크·QR·초대로 들어온 고객만 보고 산다.
+  const gated =
+    data.gate &&
+    ["mall", "home", "regular", "shop", "search", "extra", "product", "live", "cart", "wish"].includes(part);
+  switch (gated ? "gate" : part) {
+    case "gate":
+      body = gatePage(part);
+      break;
+    case "mall":
     case "home":
-      body = home();
+      body = mallId || part === "mall"
+        ? mallPage(data, { esc, grid, day: koreaDay, dateLabel, isOpen, icon, accessAttempted: !!mallCode, imageUrl, timeLabel })
+        : home();
       break;
     case "stores":
+      if (mallId) return go("mall");
       body = storesPage();
       break;
+    case "choose-store":
+      if (mallId) return go("mall");
+      body=data.user?.role==="customer" ? nearbyPage() : requireLogin("내 동네 가맹점 선택");
+      break;
+    case "mall-stores":
+      if (mallId) return go("mall");
+      {
+        const style=data.appearance.buildingStyle;
+        const market="/media/building/"+(style==="classic"?"":encodeURIComponent(style)+"/")+"market";
+        root.innerHTML=`<div class="shop mall-directory"><header class="mall-directory-head">${brand()}<a href="#${data.user?"my":"login"}">${data.user?"마이페이지":"로그인"}</a></header>
+          <picture class="mall-directory-image"><source media="(max-width:720px)" srcset="${market}-mobile.webp"><img src="${market}.webp" alt="콘브리오 공동구매 마켓"></picture>
+          ${nearbyPage(true)}</div>`;
+        bindNearby(root,data.stores.filter(s=>data.mallStores.includes(s.id)),esc,data.demo,true);
+        return;
+      }
+    case "buyer-profile": {
+      const u=data.user;
+      body=u?.role==="customer" ? page("구매자 프로필","픽업 때 사용할 이름과 연락처를 등록해 주세요.",
+        `<form class="panel stack buyer-details" data-shop-form="buyer-profile">
+        <label class="field">픽업 닉네임<input name="name" required maxlength="35" autocomplete="nickname" value="${esc(u.name)}"></label>
+        <label class="field">휴대전화<input name="phone" required type="tel" autocomplete="tel-national" placeholder="010-1234-5678" value="${esc(u.phone||"")}"></label>
+        <label class="field">주소<input name="address" required maxlength="180" autocomplete="street-address" placeholder="도로명 또는 지번 주소" value="${esc(u.address||"")}"></label>
+        <label class="check"><input type="checkbox" name="kakao" ${u.kakao&&u.marketing?"checked":""}>우리 매장 공동구매 소식을 카카오톡으로 받기 (선택)</label>
+        <button class="btn primary">${u.needsPickup ? (mallId ? esc(store().name)+"에서 장보기" : "저장하고 지점 선택") : "저장"}</button></form>`,true) : requireLogin("구매자 프로필");
+      break;
+    }
     case "story":
       body = storyPage();
       break;
@@ -1674,7 +1975,7 @@ async function render() {
       body = ordersPage();
       break;
     case "login":
-      body = loginPage();
+      body = loginPage(arg);
       break;
     case "my":
       body = myPage();
@@ -1687,6 +1988,9 @@ async function render() {
       break;
     case "help":
       body = helpPage();
+      break;
+    case "contact":
+      body = page("문의하기", "문의할 내용을 선택해 주세요.", `<div class="panel stack"><h2>장보기·픽업·점포 운영</h2><p>본사나 픽업점에 문의를 남기고 마이페이지에서 답변을 확인하세요.</p><div class="actions">${btn("이용 문의 남기기", "ticket", "", true)}${link("자주 묻는 질문", "help")}${link("창업·가맹 상담", "partner-inquiry")}</div></div>`, true);
       break;
     case "terms":
     case "privacy":
@@ -1701,6 +2005,17 @@ async function render() {
       break;
   }
   root.innerHTML = shell(body);
+  bindMall(root);
+  const deals=root.querySelector("[data-mall-deals]");
+  if (deals) deals.addEventListener("click",event=>{
+    const filter=event.target.closest("[data-mall-kind]");
+    if (!filter) return;
+    for (const button of deals.querySelectorAll("[data-mall-kind]")) button.setAttribute("aria-pressed",String(button===filter));
+    for (const product of deals.querySelectorAll("article.product")) product.hidden=filter.dataset.mallKind!=="전체" && product.dataset.kind!==filter.dataset.mallKind;
+  });
+  if (root.querySelector(".brio-nearby")) bindNearby(root,enteredStores(),esc,data.demo);
+  if (part === "login") bindLoginGallery(root);
+  if (part === "live") mountStream(root.querySelector(".player video"));
   pollChat(true);
   if (part === "inbox" && unread()) {
     action("noticesRead")
@@ -1742,7 +2057,7 @@ document.addEventListener("visibilitychange", () => {
     document.visibilityState === "visible" &&
     !dialog.open &&
     Date.now() - freshAt > 45000 &&
-    ["home", "live", "shop", "cart"].includes(pagePart())
+    ["home", "mall", "live", "shop", "cart","floor"].includes(pagePart())
   )
     refresh();
 });
@@ -1753,7 +2068,7 @@ setInterval(async () => {
     document.hidden ||
     busy ||
     dialog.open ||
-    !["home", "live", "shop"].includes(pagePart())
+    !["home", "mall", "live", "shop","floor"].includes(pagePart())
   )
     return;
   const previous = data,
@@ -1769,7 +2084,7 @@ setInterval(async () => {
       dialog.open
     )
       return;
-    const changed = ["products", "broadcasts", "stores", "user"].some(
+    const changed = ["products", "broadcasts", "stores", "user", "mall", "appearance"].some(
       (key) => JSON.stringify(previous[key]) !== JSON.stringify(next[key]),
     );
     if (changed) {
@@ -1780,4 +2095,19 @@ setInterval(async () => {
     /* Keep the current page readable during a temporary network interruption. */
   }
 }, 15000);
+bindGroupbuy();
+// 오른쪽 아래 LIVE 버튼·미니 플레이어(#app 밖에 두어 화면을 옮겨도 재생이 이어진다).
+startLiveDock({
+  data: () => data,
+  part: () => (location.hash.slice(1) ? pagePart() : mallId ? "mall" : pagePart()),
+  esc,
+  money,
+  imageUrl,
+  quick: (id) => {
+    const el = document.createElement("button");
+    el.dataset.shop = "quick";
+    el.dataset.id = id;
+    return guarded(() => handleClick(el), el);
+  },
+});
 refresh();

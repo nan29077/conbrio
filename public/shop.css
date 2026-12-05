@@ -7,20 +7,25 @@
 }
 :root {
   color-scheme: light;
-  --ink: #203b2a;
-  --green: #245536;
-  --green-deep: #1e462e;
-  --mint: #eaf0dc;
-  --paper: #fcfbf6;
-  --muted: #586657;
-  --line: #dedfd3;
+  --ink: #253f32;
+  --green: #36674e;
+  --green-deep: #28543d;
+  --mint: #edf5e9;
+  --paper: #fdfcf8;
+  --muted: #536758;
+  --line: #dce6d8;
+  --pastel: #edf6eb;
+  --pastel-soft: #f4f8f0;
+  --accent-surface: #deeedf;
+  --accent-border: #bdd5c1;
+  --accent-ink: #2f533d;
   --coral: #b74630;
   --shadow: 0 12px 36px #21332513;
-  --app-font: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --app-font: var(--chosen-font, "Gowun Batang"), "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   font-family: var(--app-font);
   color: var(--ink);
   background: var(--paper);
-  font-synthesis: none;
+  font-synthesis: weight;
 }
 * {
   box-sizing: border-box;
@@ -330,9 +335,9 @@ summary:focus-visible {
 }
 .shop .btn.primary,
 .shop-dialog .btn.primary {
-  color: #fff;
-  background: var(--green);
-  border-color: var(--green);
+  color: var(--accent-ink);
+  background: var(--accent-surface);
+  border-color: var(--accent-border);
 }
 .shop .btn.quiet,
 .shop-dialog .btn.quiet {
@@ -453,9 +458,9 @@ summary:focus-visible {
   font-weight: 700;
 }
 .shop .chip.active {
-  background: var(--green);
-  color: #fff;
-  border-color: var(--green);
+  background: var(--accent-surface);
+  color: var(--accent-ink);
+  border-color: var(--accent-border);
 }
 .shop .products {
   display: grid;
@@ -684,7 +689,7 @@ summary:focus-visible {
 }
 .shop .footer {
   border-top: 1px solid var(--line);
-  background: #f2f3e9;
+  background: #f1f6ee;
   padding: 26px 0 48px;
 }
 .shop .foot-inner {
@@ -707,25 +712,6 @@ summary:focus-visible {
 }
 .shop .bottom-nav {
   display: none;
-}
-.shop .contact {
-  position: fixed;
-  z-index: 8;
-  right: clamp(10px, 2vw, 30px);
-  bottom: 22px;
-  border-radius: 99px;
-  box-shadow: 0 3px 14px #23492b27;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
-  background: #fffdf7;
-  color: #274e34;
-  border: 1px solid #cbd2c1;
-  font-size: 14px;
-  font-weight: 800;
-  padding: 11px 14px;
-  min-height: 44px;
 }
 .shop-dialog {
   padding: 0;
@@ -948,8 +934,9 @@ summary:focus-visible {
   transform: translateX(-50%);
   width: max-content;
   max-width: min(92vw, 620px);
-  background: #24452f;
-  color: white;
+  background: #ecf5e9;
+  color: #304f3b;
+  border: 1px solid #c5d9c7;
   box-shadow: var(--shadow);
   border-radius: 12px;
   font: 600 15px/1.45 var(--app-font);
@@ -959,6 +946,9 @@ summary:focus-visible {
 }
 #toast:not(:empty) {
   padding: 10px 15px;
+}
+#toast:empty {
+  visibility: hidden;
 }
 @media (min-width: 1550px) {
   .shop .hero-photo {
@@ -1019,15 +1009,6 @@ summary:focus-visible {
   .shop .bottom-nav .on {
     color: var(--green);
     font-weight: 850;
-  }
-  .shop .contact {
-    bottom: calc(68px + env(safe-area-inset-bottom));
-    padding: 9px;
-    width: 43px;
-    height: 43px;
-  }
-  .shop .contact span {
-    display: none;
   }
   .shop .footer {
     padding-bottom: 100px;
@@ -1245,20 +1226,6 @@ summary:focus-visible {
   * {
     scroll-behavior: auto !important;
     transition: none !important;
-  }
-}
-@media (max-width: 830px) {
-  .shop .bottom-nav {
-    padding-right: 55px;
-  }
-  .shop .contact {
-    z-index: 11;
-    bottom: calc(9px + env(safe-area-inset-bottom));
-    right: 9px;
-    width: 39px;
-    height: 39px;
-    min-height: 39px;
-    padding: 7px;
   }
 }
 @media (max-width: 650px) {

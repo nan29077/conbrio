@@ -1,0 +1,425 @@
+/* 공동구매몰 상품 카드·목록(카드형/리스트형)·카테고리 칩. 콘브리오 숲색·올리브·황토 톤. */
+.shop {
+  --gb-forest: #18422a;
+  --gb-olive: #556a36;
+  --gb-ochre: #c59343;
+  --gb-sale: #b4532f;
+  --gb-card: #fffefa;
+  --gb-rule: #e5e9df;
+}
+
+/* 도구 막대 */
+.shop .gb-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 14px;
+}
+.shop .gb-toolbar p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.shop .gb-toolbar strong {
+  color: var(--gb-forest);
+}
+.shop .gb-view {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--gb-rule);
+  border-radius: 999px;
+  background: #fff;
+}
+.shop .gb-view button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--muted);
+  background: none;
+}
+.shop .gb-view button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+.shop .gb-view button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--gb-forest);
+}
+
+/* 카드 공통 */
+.shop .products.gb-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px 18px;
+}
+.shop .gb-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--gb-card);
+  border: 1px solid var(--gb-rule);
+  border-radius: 16px;
+  overflow: hidden;
+  transition: box-shadow 0.2s, transform 0.2s;
+}
+.shop .gb-card:hover {
+  box-shadow: 0 10px 26px #18422a14;
+  transform: translateY(-2px);
+}
+.shop .products .gb-card .pic {
+  position: relative;
+  border-radius: 0;
+  background: #eef1e8;
+  aspect-ratio: 1;
+}
+.shop .products .gb-card .pic a {
+  display: block;
+  height: 100%;
+}
+.shop .products .gb-card .pic a img,
+.home-sections .products .gb-card .pic a img {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.3s;
+}
+.shop .products .gb-card .pic:hover img {
+  transform: scale(1.03);
+}
+.shop .gb-card.is-closed .pic img {
+  filter: grayscale(0.6) opacity(0.75);
+}
+.shop .gb-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  color: var(--gb-forest);
+  background: #fffdf6f0;
+}
+.shop .gb-badge.live {
+  color: #fff;
+  background: #c4372b;
+}
+.shop .gb-badge.deal {
+  color: #fff;
+  background: var(--gb-forest);
+}
+.shop .gb-badge.closed,
+.shop .gb-badge.soon {
+  color: #fff;
+  background: #4d5a50;
+}
+.shop .gb-timer {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #fff;
+  background: #18422ad9;
+  font-variant-numeric: tabular-nums;
+}
+.shop .gb-timer.urgent {
+  background: #b4532fe6;
+}
+.shop .gb-timer b {
+  font-weight: 700;
+}
+.shop .gb-card .wish {
+  top: 8px;
+  right: 8px;
+  width: 34px;
+  height: 34px;
+}
+.shop .gb-card .add {
+  bottom: 10px;
+  right: 10px;
+  width: 36px;
+  height: 36px;
+}
+.shop .products .gb-card .content {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px 14px;
+}
+.shop .gb-card .gb-kind {
+  margin: 0;
+  font-size: 12px;
+  color: var(--gb-olive);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shop .products .gb-card h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.38;
+  letter-spacing: -0.4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.shop .products .gb-card .unit {
+  margin: 0;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shop .gb-price {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin-top: 4px;
+}
+.shop .gb-price em {
+  font-style: normal;
+  font-weight: 800;
+  font-size: 17px;
+  color: var(--gb-sale);
+}
+.shop .gb-price strong {
+  font-size: 19px;
+  letter-spacing: -0.6px;
+  color: #1e2c22;
+}
+.shop .gb-price del {
+  font-size: 13px;
+  color: #8a968c;
+}
+.shop .gb-price small {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.shop .gb-lock {
+  margin: 2px 0 0;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: #7a5a1e;
+  background: #f8efdc;
+}
+.shop .gb-progress {
+  height: 5px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: #e7ebe2;
+  overflow: hidden;
+}
+.shop .gb-progress span {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--gb-olive), var(--gb-ochre));
+}
+.shop .gb-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.shop .gb-meta strong {
+  color: var(--gb-forest);
+}
+.shop .gb-meta .gb-pickup {
+  margin-left: auto;
+}
+
+/* 리스트형 */
+.shop .products.gb-grid.view-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.shop .view-list .gb-card {
+  flex-direction: row;
+  align-items: stretch;
+}
+.shop .products.view-list .gb-card .pic {
+  flex: 0 0 148px;
+  width: 148px;
+  aspect-ratio: 1;
+}
+.shop .view-list .gb-card .content {
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+}
+.shop .view-list .gb-timer {
+  left: 6px;
+  bottom: 6px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+.shop .view-list .gb-badge {
+  top: 6px;
+  left: 6px;
+  font-size: 11px;
+  padding: 3px 7px;
+}
+.shop .view-list .gb-card .wish {
+  display: none;
+}
+.shop .view-list .gb-card .add {
+  width: 32px;
+  height: 32px;
+  bottom: 6px;
+  right: 6px;
+}
+
+/* 카테고리 칩: 한 줄 가로 스크롤 */
+.shop .kind-chips,
+.shop .brio-kinds,
+.shop .mall-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 2px 10px;
+  margin-bottom: 6px;
+  scroll-snap-type: x proximity;
+}
+.shop .kind-chips::-webkit-scrollbar,
+.shop .brio-kinds::-webkit-scrollbar,
+.shop .mall-chips::-webkit-scrollbar {
+  display: none;
+}
+.shop .kind-chips .chip,
+.shop .brio-kinds a,
+.shop .mall-chips button {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  min-height: 36px;
+  padding: 0 15px;
+  border: 1px solid var(--gb-rule);
+  border-radius: 999px;
+  font-size: 14px;
+  white-space: nowrap;
+  color: #3b4a3f;
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+}
+.shop .kind-chips .chip.active,
+.shop .kind-chips .chip[aria-pressed="true"],
+.shop .brio-kinds a[aria-current],
+.shop .mall-chips button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--gb-forest);
+  border-color: var(--gb-forest);
+}
+
+@media (max-width: 1100px) {
+  .shop .products.gb-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .shop .products.gb-grid.view-list {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 720px) {
+  .shop .products.gb-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 10px;
+  }
+  .shop .gb-card {
+    border-radius: 13px;
+  }
+  .shop .products .gb-card .content {
+    padding: 9px 10px 11px;
+  }
+  .shop .products .gb-card h3 {
+    font-size: 14.5px;
+  }
+  .shop .gb-price em {
+    font-size: 15px;
+  }
+  .shop .gb-price strong {
+    font-size: 16.5px;
+  }
+  .shop .gb-meta .gb-pickup {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+  .shop .gb-badge {
+    top: 7px;
+    left: 7px;
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  .shop .gb-timer {
+    left: 7px;
+    bottom: 7px;
+    font-size: 11px;
+    padding: 3px 6px;
+  }
+  .shop .gb-card .add {
+    width: 32px;
+    height: 32px;
+    right: 7px;
+    bottom: 7px;
+  }
+  .shop .products.view-list .gb-card .pic {
+    flex-basis: 112px;
+    width: 112px;
+  }
+  .shop .view-list .gb-meta .gb-pickup {
+    flex-basis: auto;
+  }
+  .shop .gb-view button span {
+    display: none;
+  }
+  .shop .gb-view button {
+    padding: 0 10px;
+  }
+  .shop .kind-chips,
+  .shop .brio-kinds,
+  .shop .mall-chips {
+    margin-left: -16px;
+    margin-right: -16px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .shop .kind-chips .chip,
+  .shop .brio-kinds a,
+  .shop .mall-chips button {
+    min-height: 34px;
+    padding: 0 13px;
+    font-size: 13.5px;
+  }
+}
+.shop .brio-kinds a small,
+.shop .mall-chips button small,
+.shop .kind-chips .chip small {
+  margin-left: 4px;
+  font-size: 12px;
+  opacity: 0.7;
+}

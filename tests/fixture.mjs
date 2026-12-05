@@ -56,10 +56,13 @@ export async function fixture(overrides = {}) {
 }
 function client(base) {
   let cookie = "";
+  // 가맹점 링크·QR로 들어온 기록(entry 쿠키). 기본은 운정 산내점 링크로 들어온 고객이다.
+  let entry = "unjeong";
+  const jar = () => [cookie, entry ? "entry=" + entry : ""].filter(Boolean).join("; ");
   async function act(action, body = {}, expected = 200) {
     const r = await fetch(base + "/api/action", {
       method: "POST",
-      headers: { "Content-Type": "application/json", cookie },
+      headers: { "Content-Type": "application/json", cookie: jar() },
       body: JSON.stringify({ action, ...body }),
     });
     if (r.headers.get("set-cookie"))
@@ -70,10 +73,20 @@ function client(base) {
   }
   return {
     act,
-    state: async (store = "unjeong") =>
-      (
-        await fetch(base + "/api/state?store=" + store, { headers: { cookie } })
-      ).json(),
-    get: (path) => fetch(base + path, { headers: { cookie } }),
+    /** store 가맹점 링크로 들어온 상태로 화면 데이터를 받는다. */
+    state: async (store = "unjeong") => {
+      entry = store;
+      return (
+        await fetch(base + "/api/state?store=" + store, { headers: { cookie: jar() } })
+      ).json();
+    },
+    /** 가맹점을 거치지 않고 들어온 상태로 바꾼다. */
+    leave: () => {
+      entry = "";
+    },
+    enter: (store) => {
+      entry = store;
+    },
+    get: (path) => fetch(base + path, { headers: { cookie: jar() } }),
   };
 }

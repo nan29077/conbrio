@@ -25,71 +25,62 @@ try {
   });
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
-  for (const w of [1440, 390, 360, 830]) {
+  for (const w of [2560, 1440, 390, 360, 830]) {
     const mobile = w <= 830;
     await page.setViewportSize({ width: w, height: mobile ? 844 : 1000 });
     await page.goto(f.base + "/");
-    await page.getByRole("link", { name: "가맹점 바로가기" }).waitFor();
-    await page.evaluate(() => document.fonts.ready);
-    const layout = await page
-      .locator(".entry-tile")
-      .evaluateAll(async (tiles) =>
-        Promise.all(
-          tiles.map(async (tile) => {
-            const img = tile.querySelector("img");
-            await img.decode();
-            const box = tile.getBoundingClientRect();
-            return {
-              image: img.currentSrc,
-              x: box.x,
-              y: box.y,
-              bottom: box.bottom,
-              right: box.right,
-              fit: getComputedStyle(img).objectFit,
-            };
-          }),
-        ),
-      );
-    for (const [i, role] of ["partner", "buyer"].entries()) {
-      assert(
-        layout[i].image.endsWith(
-          role + (mobile ? "-mobile.webp" : "-desktop.webp"),
-        ),
-      );
-      assert.equal(layout[i].fit, "contain");
+    await page.locator(".brio-levels a").first().waitFor();
+    assert.equal(await page.locator(".brio-levels a").count(),5);
+    assert(await page.locator(".brio-art img").evaluate(async img => {
+      await img.decode();
+      return img.currentSrc.endsWith(innerWidth<=830 ? "house-mobile.webp":"house.webp") && document.documentElement.scrollWidth<=innerWidth;
+    }));
+    assert(await page.evaluate(() => document.scrollingElement.scrollHeight === innerHeight));
+    if (w === 1440 || w === 390 || w === 830) {
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({path:"test-results/building-"+w+".png"});
     }
-    assert(
-      mobile ? layout[0].bottom <= layout[1].y : layout[0].right <= layout[1].x,
-    );
-    if (mobile) {
-      await page.getByRole("button", { name: "메뉴 열기" }).click();
-      await page.locator(".nav-drawer[open]").waitFor();
-      await page.keyboard.press("Escape");
+    const menuButton = page.getByRole("button", { name: "메뉴 열기" });
+    await menuButton.click();
+    const drawer = page.locator(".brio-drawer[open]");
+    const bounds = await drawer.boundingBox();
+    assert.equal(bounds.x, 0);
+    assert(Math.abs(bounds.width - w * 0.52) < 1);
+    assert(await drawer.locator(".dialog-body").evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert(await drawer.locator(".brio-drawer-links strong").first().evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.equal(await drawer.locator(".brio-drawer-links a").count(), 5);
+    await drawer.getByRole("link", { name: "회원가입", exact: true }).waitFor();
+    if (w === 390) await page.screenshot({path:"test-results/building-menu.png"});
+    await drawer.getByRole("button", { name: "닫기", exact: true }).click();
+    await drawer.waitFor({ state: "hidden" });
+    await menuButton.click();
+    if (mobile) await drawer.getByRole("link", { name: /4F/ }).click();
+    else {
+      await page.mouse.click(w - 12, 100);
+      await drawer.waitFor({ state: "hidden" });
+      await page.locator('[data-room="partner"]').click();
     }
-    if (w === 1440 || w === 390)
-      await page.screenshot({ path: "test-results/entry-" + w + ".png" });
-    for (const tile of ["partner", "buyer"]) {
-      await page.locator(".tile-" + tile).hover();
-      await page.waitForFunction(
-        ({ tile, mobile, boundary }) => {
-          const photo = document.querySelector(".tile-" + tile + " img");
-          const divider = document
-            .querySelector(".entry-divider")
-            .getBoundingClientRect();
-          const displacement = new DOMMatrix(getComputedStyle(photo).transform);
-          const distance = mobile ? displacement.m42 : displacement.m41;
-          const movement = (mobile ? divider.top : divider.left) - boundary;
-          return tile === "partner"
-            ? distance < -3 && movement > 15
-            : distance > 3 && movement < -15;
-        },
-        { tile, mobile, boundary: mobile ? layout[0].bottom : layout[0].right },
-      );
-    }
-    await page.getByRole("link", { name: "가맹점 바로가기" }).click();
+    await page.getByRole("heading",{name:"가맹 안내·상담",exact:true}).waitFor();
+    assert.equal(await page.locator(".brio-mast").getByText("건물 전체").count(), 0);
+    await menuButton.click();
+    await drawer.getByRole("link",{name:"메인으로",exact:true}).click();
+    await drawer.waitFor({state:"hidden"});
+    await page.locator(".brio-levels").waitFor();
+    await page.locator('[data-room="partner"]').click();
+    await page.getByRole("link",{name:/가맹 운영 자세히/}).click();
     const slides = page.locator(".partner-slide");
     await slides.first().waitFor();
-    assert.equal(await slides.count(), 5);
+    for (const chapter of ["live", "buying", "supply", "pickup", "join"])
+      assert.equal(await page.locator("#partner-" + chapter).count(), 1);
+    assert(
+      await page
+        .locator(".slide-photo")
+        .evaluateAll((photos) =>
+          photos.every(
+            (photo) => getComputedStyle(photo).objectFit === "contain",
+          ),
+        ),
+    );
     assert(
       (await slides.first().innerText()).includes(
         "본사가 상품을 고르고 직접 생방송",
@@ -97,6 +88,47 @@ try {
     );
     if (w === 1440 || w === 390)
       await page.screenshot({ path: "test-results/franchise-" + w + ".png" });
+    assert.equal(await page.locator(".partner-details").count(), 0);
+    assert(
+      await page.locator(".partner-float").evaluate((dock) => {
+        const buttons = [...dock.querySelectorAll(".float-action")];
+        const [live, contact] = buttons.map((button) =>
+          button.getBoundingClientRect(),
+        );
+        return (
+          buttons.length === 2 &&
+          live.width === contact.width &&
+          live.bottom < contact.top &&
+          innerWidth - contact.right >= 20
+        );
+      }),
+    );
+    if (w === 1440) {
+      await page
+        .locator(".partner-float")
+        .getByRole("button", { name: "문의하기" })
+        .click();
+      await page
+        .getByRole("dialog")
+        .getByRole("link", { name: /창업·가맹 상담/ })
+        .waitFor();
+      await page
+        .getByRole("dialog")
+        .getByRole("link", { name: /콘브리오 이용 문의/ })
+        .waitFor();
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("link", { name: "가맹점 로그인", exact: true })
+        .click();
+      await page.getByRole("heading", { name: "가맹점 로그인" }).waitFor();
+      assert.equal(await page.locator(".login-benefit-slide").count(), 3);
+      await page.getByRole("button", { name: "다음 혜택" }).click();
+      await page.locator(".login-benefit-index").getByText("2 / 3").waitFor();
+      await page.locator(".site-head .brand").click();
+      await page.locator(".brio-map").waitFor();
+      await page.goto(f.base + "/#franchise");
+      await slides.first().waitFor();
+    }
     await page.locator(".partner-scroll").hover();
     const wheelFinished = page.locator(".partner-scroll").evaluate(
       (scroller) =>
@@ -112,42 +144,74 @@ try {
       () => document.querySelector(".partner-scroll").scrollTop > 100,
     );
     for (const id of ["buying", "supply", "pickup", "join"]) {
-      if (mobile) await page.getByRole("button", { name: "메뉴 열기" }).click();
-      await page
-        .locator(
-          (mobile ? ".nav-drawer" : ".partner-head nav") +
-            ' a[href="#franchise/' +
-            id +
-            '"]',
-        )
-        .click();
+      if (mobile) await page.goto(f.base + "/#franchise/" + id);
+      else await page.locator(`.partner-head nav a[href="#franchise/${id}"]`).click();
       await page.waitForFunction(
-        (id) =>
-          Math.abs(
-            document.querySelector("#partner-" + id).getBoundingClientRect()
-              .top -
-              document.querySelector(".partner-scroll").getBoundingClientRect()
-                .top,
-          ) < 3,
+        (id) => {
+          const slide = document.querySelector("#partner-" + id);
+          const scroller = document.querySelector(".partner-scroll");
+          return location.hash === "#franchise/" + id && slide && scroller &&
+            Math.abs(slide.getBoundingClientRect().top - scroller.getBoundingClientRect().top) < 3;
+        },
         id,
-      );
+        {timeout:7000},
+      ).catch(async error => {
+        const position = await page.evaluate(id => ({
+          hash:location.hash,
+          slide:document.querySelector("#partner-"+id)?.getBoundingClientRect().top,
+          scroller:document.querySelector(".partner-scroll")?.getBoundingClientRect().top,
+        }),id);
+        throw Error(`가맹 안내 ${w}px ${id} ${JSON.stringify(position)}`,{cause:error});
+      });
     }
+    const joinPhoto = page.locator(
+      '#partner-join img[src="/media/franchise-join.webp"]',
+    );
+    await joinPhoto.evaluate((img) => img.decode());
+    assert.equal(
+      await joinPhoto.evaluate((img) => getComputedStyle(img).objectFit),
+      "contain",
+    );
+    if (w === 1440 || w === 390)
+      await page.screenshot({
+        path: "test-results/franchise-join-" + w + ".png",
+      });
     await page.getByRole("link", { name: "본사에 가맹 상담하기" }).click();
     await page.getByRole("button", { name: "본사에 상담 신청" }).waitFor();
     if (w === 1440) {
       // 비회원도 가맹 상담을 접수할 수 있다.
-      await page.locator('.partner-inquiry input[name="name"]').fill("시연 예비점주");
-      await page.locator('.partner-inquiry input[name="phone"]').fill("010-2222-3333");
+      await page
+        .locator('.partner-inquiry input[name="name"]')
+        .fill("시연 예비점주");
+      await page
+        .locator('.partner-inquiry input[name="phone"]')
+        .fill("010-2222-3333");
       await page.getByLabel("희망 지역").fill("파주 운정");
-      await page.getByLabel("매장 상황과 궁금한 점").fill("저녁 픽업 운영 문의");
+      await page
+        .getByLabel("매장 상황과 궁금한 점")
+        .fill("저녁 픽업 운영 문의");
       await page.locator('input[name="agree"]').check();
       await page.getByRole("button", { name: "본사에 상담 신청" }).click();
       await page.getByText("가맹 상담이 접수됐어요.").waitFor();
       await page.keyboard.press("Escape");
     }
+    // 가맹점 링크로 한 번 들어오면 그 가맹점의 장보기가 열린다(서버 규칙은 flow 테스트에서 확인).
+    await page.goto(f.base + "/?store=unjeong&source=storeqr");
     await page.goto(f.base + "/");
-    await page.getByRole("link", { name: "구매자 바로가기" }).click();
+    await page.locator('[data-room="pickup"]').click();
+    await page.getByRole("link",{name:/구매자 홈/}).click();
     await page.locator(".buyer-shortcuts").waitFor();
+    assert.equal(
+      await page
+        .getByRole("navigation", { name: "날짜별 공동구매" })
+        .getByRole("link")
+        .count(),
+      4,
+    );
+    await page
+      .getByRole("navigation", { name: "장보기 관리" })
+      .getByRole("link", { name: /찜한 상품/ })
+      .waitFor();
     await page.locator(".hero-photo img").evaluate((image) => image.decode());
     assert(
       await page.locator(".market-hero").evaluate((hero) => {
@@ -171,10 +235,34 @@ try {
     hasTouch: true,
   });
   await touch.goto(f.base + "/");
-  const franchiseLink = touch.getByRole("link", { name: "가맹점 바로가기" });
-  await franchiseLink.tap();
-  await touch.locator(".tile-partner.is-chosen").waitFor();
-  await touch.locator(".slide-live").waitFor();
+  await touch.locator('[data-room="partner"]').tap();
+  await touch.getByRole("heading",{name:"가맹 안내·상담",exact:true}).waitFor();
+  await touch.getByRole("button",{name:"메뉴 열기"}).tap();
+  await touch.getByRole("dialog").getByRole("link",{name:"회원가입",exact:true}).tap();
+  const signup=touch.locator('form[data-shop-form="signup"]');
+  await touch.getByRole("button",{name:/카카오로 계속하기/}).waitFor();
+  await touch.getByRole("button",{name:/네이버로 계속하기/}).waitFor();
+  await signup.locator('[name="name"]').fill("동네 이웃");
+  await signup.locator('[name="username"]').fill("neighborhood-buyer");
+  await signup.locator('[name="password"]').fill("local-password123");
+  await signup.getByRole("button",{name:"계정 만들기"}).tap();
+  await touch.getByRole("heading",{name:"내 동네 가맹점 선택"}).waitFor();
+  // 가맹점 링크 없이 가입하면 점포를 직접 고를 수 없고, 초대 코드나 매장 링크·QR로 들어와야 한다.
+  assert.equal(await touch.getByRole("button",{name:"내 위치에서 가까운 순"}).isVisible(),false);
+  await touch.getByLabel("가맹점 초대 코드").fill("SANNAE-VIP");
+  await touch.getByRole("button",{name:"입장하기"}).tap();
+  await touch.getByRole("button",{name:"운정 산내점 선택"}).waitFor();
+  assert.equal(await touch.getByRole("button",{name:"운정 가람점 선택"}).count(),0);
+  await touch.context().grantPermissions(["geolocation"]);
+  await touch.context().setGeolocation({latitude:37.735,longitude:126.754});
+  await touch.getByRole("button",{name:"내 위치에서 가까운 순"}).tap();
+  await touch.getByText("시연 매장 좌표를 기준으로 가까운 순서입니다.",{exact:true}).waitFor();
+  await touch.getByRole("button",{name:"운정 산내점 선택"}).tap();
+  await touch.locator(".brio-kinds").waitFor();
+  assert.match(touch.url(),/store=unjeong/);
+  await touch.getByRole("button",{name:"메뉴 열기"}).tap();
+  await touch.getByRole("dialog").getByRole("link",{name:"마이페이지"}).waitFor();
+  await touch.getByRole("dialog").getByRole("button",{name:"로그아웃"}).waitFor();
   await touch.close();
   await page.goto(f.base + "/?store=unjeong&source=storeqr&invite=UNJEONG");
   await page.locator(".hero-photo img").waitFor();
@@ -191,8 +279,9 @@ try {
     if (w === 1440 || w === 390)
       await page.screenshot({ path: "test-results/home-" + w + ".png" });
     const positions = await page.evaluate(() => {
+      // LIVE 버튼은 미니 플레이어를 여는 버튼(.ld-fab)으로 바뀌었다.
       const live = document
-        .querySelector(".live-shortcut")
+        .querySelector(".live-dock:not([hidden]) .ld-fab")
         .getBoundingClientRect();
       const contact = document
         .querySelector(".contact")
@@ -205,10 +294,17 @@ try {
         stacked: live.bottom <= contact.top,
         header: header.height,
         clear: innerWidth > 830 || contact.bottom + 8 <= bar.top,
+        inset: innerWidth - contact.right,
+        sameSize:
+          live.width === contact.width && live.height === contact.height,
       };
     });
     assert(
-      positions.stacked && positions.header > 0 && positions.clear,
+      positions.stacked &&
+        positions.header > 0 &&
+        positions.clear &&
+        positions.inset >= 20 &&
+        positions.sameSize,
       "상단 메뉴 또는 플로팅 버튼 배치 " + w,
     );
     for (const img of await page.locator(".home-sections img").all()) {
@@ -233,15 +329,15 @@ try {
   assert(
     await page.evaluate(() =>
       [...document.fonts].some(
-        (font) => font.family === "Pretendard" && font.status === "loaded",
+        (font) => font.family === "Gowun Batang" && font.status === "loaded",
       ),
     ),
   );
   for (const [route, title] of [
     ["shop", "오늘의 공구"],
-    ["stores", "픽업점 찾기"],
-    ["regular", "상시 상품"],
-    ["story", "콘브리오 소개"],
+    ["floor/pickup", "주문·픽업 안내"],
+    ["floor/studio", "라이브 방송"],
+    ["floor/roof", "콘브리오 소개"],
   ]) {
     await page.getByRole("button", { name: "메뉴 열기" }).click();
     await page.locator('.nav-drawer a[href="#' + route + '"]').click();
@@ -250,7 +346,15 @@ try {
       .waitFor();
   }
   await page.goto(f.base + "/#shop");
-  await page.getByRole("link", { name: "지난 공구", exact: true }).click();
+  const dayCells = page.locator(".brio-calendar .date-bar a");
+  await dayCells.first().waitFor();
+  await page.screenshot({path:"test-results/building-market.png"});
+  assert.equal(await dayCells.count(),7);
+  assert.equal(await dayCells.nth(3).locator("small").innerText(),"오늘");
+  await page.locator(".brio-kinds a").filter({hasText:"과일"}).click();
+  await page.waitForFunction(()=>document.querySelector(".brio-kinds a[aria-current]")?.firstChild?.textContent.trim() === "과일");
+  assert(await page.locator(".products .product").evaluateAll(items=>items.length>0 && items.every(x=>x.dataset.kind==="과일")));
+  await page.getByRole("link", { name: /지난 공구 모아보기/ }).click();
   await page.getByRole("heading", { name: "제주 감귤 가족 상자" }).waitFor();
   assert.equal(
     await page.locator(".archive-group [data-shop=quick]").count(),
@@ -259,29 +363,60 @@ try {
   await page.getByRole("link", { name: "날짜별 공구", exact: true }).click();
   await page.getByLabel("공구 판매일 직접 선택").fill("2020-01-02");
   await page
-    .getByRole("heading", { name: "이 날짜에 등록된 공구가 없습니다." })
+    .getByRole("heading", { name: "이 조건의 공구가 없습니다." })
     .waitFor();
-  await page.locator(".live-shortcut").click();
+  await page.locator('.brio-floornav a[href="#floor/studio"]').click();
+  await page.locator(".brio-list a").first().click();
   await page.locator("video").waitFor();
   await page.goto(f.base + "/#login");
+  await page.locator(".login-benefit-slide").first().waitFor();
+  assert.equal(await page.locator(".login-benefit-slide").count(), 3);
+  assert.equal(await page.locator(".brio-context").count(),0);
+  assert(await page.locator(".account-art").evaluate(async gallery=>{
+    const first=gallery.querySelector("img");
+    await first.decode();
+    const box=first.getBoundingClientRect();
+    const copy=gallery.querySelector(".login-benefit-copy").getBoundingClientRect();
+    return gallery.getBoundingClientRect().bottom <= document.querySelector(".account-card").getBoundingClientRect().top+1 &&
+      box.height<=244 && getComputedStyle(first).objectFit==="contain" &&
+      copy.top>=box.top && copy.bottom<=box.bottom;
+  }),"모바일 로그인 양식 위의 사진에 혜택 문구가 겹쳐 표시됨");
+  await page.screenshot({path:"test-results/login-mobile-top.png"});
+  await page.getByRole("button",{name:"로그인 양식 ↓"}).click();
+  assert.equal(await page.locator("#login-title").evaluate(el=>el===document.activeElement),true);
+  await page.locator(".login-benefit-track").press("ArrowRight");
+  await page.locator(".login-benefit-index").getByText("2 / 3").waitFor();
+  await page.getByRole("button", { name: "카카오로 계속하기" }).click();
+  await page.getByRole("dialog", { name: "카카오 간편로그인" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "네이버로 계속하기" }).waitFor();
+  await page.screenshot({ path: "test-results/login-430.png" });
   await page.locator("[data-role=customer]").click();
+  await page.waitForURL("**/#my");
+  assert.equal((await (await page.request.get(f.base+"/api/state")).json()).user.role,"customer");
   await page.locator("form[data-shop-form=invite] input").fill("UNJEONG");
   await page.locator("form[data-shop-form=invite] button").click();
+  // 초대 코드 칸은 다른 가맹점 코드를 더 등록할 수 있도록 계속 보인다.
   await page.waitForFunction(
-    () => !document.querySelector("form[data-shop-form=invite]"),
+    () => document.querySelector("#toast")?.textContent.includes("초대 회원 자격을 등록했습니다"),
   );
+  assert.equal((await (await page.request.get(f.base+"/api/state")).json()).user.invited,true);
   await page.goto(f.base + "/#partner-inquiry");
   await page.getByLabel("희망 지역").fill("파주");
   await page
     .getByLabel("매장 상황과 궁금한 점")
     .fill("주말 픽업 가능 시간을 알고 싶습니다.");
-  await page.locator('.partner-inquiry input[name="phone"]').fill("01044445555");
+  await page
+    .locator('.partner-inquiry input[name="phone"]')
+    .fill("01044445555");
   await page.locator('input[name="agree"]').check();
   await page.getByRole("button", { name: "본사에 상담 신청" }).click();
   await page.getByText("가맹 상담이 접수됐어요.").waitFor();
   await page.goto(f.base + "/#inbox");
   await page.getByText("가맹 상담 접수", { exact: true }).waitFor();
-  await page.locator('.head-acts a[href="#inbox"] .qty-badge').waitFor({ state: "detached" });
+  await page
+    .locator('.head-acts a[href="#inbox"] .qty-badge')
+    .waitFor({ state: "detached" });
   await page.goto(f.base + "/#product/1");
   await page.locator("form[data-shop-form=add] button.btn.primary").click();
   await page.goto(f.base + "/#cart");
@@ -297,12 +432,41 @@ try {
     () => document.querySelector("video")?.currentTime > 0,
   );
   // 라이브 채팅을 보내면 목록에 내 채팅으로 표시된다.
+  const chatTab = page.locator('[data-live-tab="chat"]');
+  if (await chatTab.isVisible()) await chatTab.click();
   await page.locator(".chat-line").first().waitFor();
   await page.getByLabel("채팅 입력").fill("브라우저 테스트 채팅");
   await page.getByLabel("채팅 입력").press("Enter");
-  await page.locator(".chat-line.mine", { hasText: "브라우저 테스트 채팅" }).waitFor();
+  await page
+    .locator(".chat-line.mine", { hasText: "브라우저 테스트 채팅" })
+    .waitFor();
+  const studio = f.client();
+  await studio.act("login", { role: "admin" });
+  const playbackUrl =
+    "https://abcd.ap-northeast-2.playback.live-video.net/demo.m3u8";
+  await studio.act("broadcastStream", {
+    broadcastId: "today",
+    provider: "ivs",
+    playbackUrl,
+  });
+  await studio.act("broadcastState", { broadcastId: "today", state: "live" });
+  await page.route("https://player.live-video.net/**", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `window.IVSPlayer = { isPlayerSupported: true, PlayerEventType: {ERROR: "Error"}, create: () => ({
+      attachHTMLVideoElement(video) { this.video = video },
+      addEventListener() {}, delete() {},
+      load(url) { this.video.dataset.loadedSource = url }
+    }) };`,
+    }),
+  );
+  await page.goto(f.base + "/#live/today");
+  await page.locator(`video[data-loaded-source="${playbackUrl}"]`).waitFor();
+  await studio.act("broadcastState", { broadcastId: "today", state: "ended" });
+  await page.goto(f.base + "/#live/citrus");
   // 찜하기는 찜한 상품 페이지에 모인다.
-  await page.locator('.product [data-shop="wish"]').first().click();
+  await page.goto(f.base + "/#product/2");
+  await page.locator('.subpage [data-shop="wish"]').first().click();
   await page.goto(f.base + "/#wish");
   await page.locator(".products .product").first().waitFor();
   for (const role of ["owner", "admin"]) {
@@ -314,6 +478,43 @@ try {
     await p.goto(f.base + "/#login");
     await p.locator("[data-role=" + role + "]").click();
     await p.locator(".op-kpis").first().waitFor();
+    assert.equal((await (await p.request.get(f.base+"/api/state")).json()).user.role,role);
+    assert.equal(await p.locator(".op-brand").getAttribute("href"), "/");
+    const account = p.locator(".op-side .op-sidebar-account");
+    for (const width of [360,1440]) {
+      await p.setViewportSize({width,height:800});
+      if (width===360) await p.locator(".op-hamb").click();
+      await account.waitFor({state:"visible"});
+      assert.equal(await account.locator(".op-account-role").innerText(),role==="admin" ? "최고관리자" : "가맹점주");
+      assert.equal(await account.locator(".op-account-id").innerText(),"계정 ID · demo-"+role);
+      await account.locator("img").evaluate(img=>img.decode());
+      assert.equal(await p.locator(".op-top .op-avatar").count(),0);
+      const brandBox = await p.locator(".op-brand").boundingBox();
+      assert(brandBox.width <= 136);
+      const closeMenu = p.getByRole("button", {name:"운영 메뉴 닫기"});
+      if (width===360) {
+        await closeMenu.click();
+        assert.equal(await p.locator(".op-hamb").getAttribute("aria-expanded"), "false");
+        assert(await p.locator(".op-hamb").evaluate(el => el === document.activeElement));
+      } else assert.equal(await closeMenu.isVisible(), false);
+    }
+    await p.setViewportSize({width:360,height:800});
+    if (role === "owner") {
+      const shortcut = p.getByRole("link", { name: "내 콘브리오몰 바로가기" });
+      const [preview] = await Promise.all([
+        p.waitForEvent("popup"),
+        shortcut.click(),
+      ]);
+      await preview
+        .getByRole("heading", { name: "점주 전용 미리보기" })
+        .waitFor();
+      await preview.locator(".mall-products").first().waitFor();
+      assert.equal(
+        await preview.locator(".mall-flyer [data-shop=quick]").count(),
+        0,
+      );
+      await preview.close();
+    }
     for (const w of [360, 430, 1440]) {
       await p.setViewportSize({ width: w, height: 900 });
       for (const route of [
@@ -323,8 +524,10 @@ try {
         "procurements",
         "settlements",
         "messages",
+        "talk",
+        "malls",
         "settings",
-        ...(role === "admin" ? ["broadcasts"] : []),
+        ...(role === "admin" ? ["broadcasts", "site"] : []),
       ]) {
         await p.goto(f.base + "/#ops/" + route);
         await p.waitForFunction(
@@ -343,6 +546,145 @@ try {
         );
       }
     }
+    if (role === "owner") {
+      await p.goto(f.base + "/#ops/malls");
+      const shortcut = p.getByRole("link", { name: "내 콘브리오몰 바로가기" });
+      assert.match(
+        await shortcut.getAttribute("href"),
+        /mall=unjeong&preview=1/,
+      );
+      const mall = p.locator('form[data-form="mallSave"]');
+      await mall
+        .locator('select[name="banner"]')
+        .selectOption("/media/flyer-3.webp");
+      await mall.locator('select[name="enabled"]').selectOption("yes");
+      await mall.getByRole("button", { name: "콘브리오몰 만들기" }).click();
+      await p
+        .locator('a[href="/?mall=unjeong"]')
+        .filter({ hasText: "내 콘브리오몰 바로가기" })
+        .waitFor();
+      assert.equal(await p.locator(".op-photo-library img").count(), 10);
+      const shopper = await browser.newPage({
+        viewport: { width: 390, height: 850 },
+      });
+      await shopper.goto(f.base + "/?mall=unjeong");
+      await shopper.getByText("링크 없이 들어오면 정가로 보여요.",{exact:true}).waitFor();
+      await shopper.locator(".mall-hero-main img").evaluate((img) => img.decode());
+      assert.equal(await shopper.locator('[data-shop="stores"],a[href="#stores"]').count(),0);
+      const directory = await browser.newPage({viewport:{width:390,height:850}});
+      await directory.goto(f.base+"/?source=kakao&catalog=mall-stores");
+      await directory.getByRole("heading",{name:"공동구매 지점 선택"}).waitFor();
+      await directory.locator(".mall-directory-image img").evaluate(img=>img.decode());
+      await directory.screenshot({path:"test-results/mall-directory-390.png"});
+      await directory.locator("[data-store-query]").fill("산내");
+      await directory.getByRole("link",{name:"공구 보기"}).click();
+      await directory.locator(".mall-hero").waitFor();
+      assert.equal(new URL(directory.url()).searchParams.get("mall"),"unjeong");
+      await directory.close();
+      await shopper.screenshot({ path: "test-results/mall-390.png" });
+      await shopper.getByLabel("쿠폰·추천 코드").fill("SANNAE1000");
+      await shopper.getByRole("button", { name: "할인가 적용" }).click();
+      await shopper.getByText("할인가 적용 중",{exact:true}).waitFor();
+      await shopper.locator('.mall-hero a[href="#live/citrus"]').click();
+      await shopper.locator("video").waitFor();
+      await shopper.goto(f.base+"/?mall=unjeong&source=kakao#login/register");
+      const signup=shopper.locator('form[data-shop-form="signup"]');
+      await signup.locator("[name=name]").fill("산내 이웃");
+      await signup.locator("[name=username]").fill("branch.signup");
+      await signup.locator("[name=password]").fill("local-pass-1234");
+      await signup.getByRole("button").click();
+      await shopper.locator(".mall-hero").waitFor();
+      assert.equal((await (await shopper.request.get(f.base+"/api/state")).json()).user.needsPickup,false);
+      await shopper.goto(f.base+"/?mall=unjeong#buyer-profile");
+      const profile=shopper.locator('form[data-shop-form="buyer-profile"]');
+      await profile.getByLabel("휴대전화").fill("01012345678");
+      await profile.getByLabel("주소").fill("파주 산내마을로");
+      await profile.getByRole("button",{name:"저장"}).click();
+      await shopper.locator(".mall-hero").waitFor();
+      await p.goto(f.base+"/#ops/talk");
+      await p.getByRole("button",{name:"충전 요청",exact:true}).click();
+      await p.getByText("승인 대기",{exact:true}).waitFor();
+      await p.getByRole("button",{name:"지점 발송 대상 확인"}).click();
+      await p.getByRole("dialog").getByText("발송 확인",{exact:true}).waitFor();
+      await shopper.close();
+    } else {
+      await p.goto(f.base + "/#ops/broadcasts");
+      await p.getByRole("button", { name: "새 라이브" }).click();
+      await p.getByRole("dialog").getByLabel("AWS IVS 재생 URL").waitFor();
+      await p.keyboard.press("Escape");
+      await p.goto(f.base + "/#ops/site");
+      const fontMenu = p.getByLabel("앱 전체 글꼴");
+      await fontMenu.waitFor();
+      assert.equal(await fontMenu.locator("option").count(), 10);
+      await fontMenu.selectOption("hahmlet");
+      assert.match(
+        await p
+          .locator(".op-font-sample")
+          .evaluate((el) => getComputedStyle(el).fontFamily),
+        /Hahmlet/,
+      );
+      await p.getByRole("button", { name: "앱 전체 글꼴 저장" }).click();
+      await p
+        .getByText("앱 전체 글꼴을 바꿨습니다.", { exact: true })
+        .waitFor();
+      assert.equal(
+        await p.locator("html").getAttribute("data-app-font"),
+        "hahmlet",
+      );
+      assert.equal(await p.locator("input[name=buildingStyle]").count(),10);
+      assert.equal(await p.locator("select[name=partnerDesktop]").count(),0);
+      await p.locator('input[name=buildingStyle][value=clay]').check();
+      await p.getByRole("button",{name:"건물 디자인 적용"}).click();
+      await p.getByText("빌딩 디자인을 적용했습니다.",{exact:true}).waitFor();
+      await p.goto(f.base + "/");
+      await p.setViewportSize({width:390,height:844});
+      const artwork = p.locator(".brio-art img");
+      await artwork.evaluate(img => img.decode());
+      assert.match(await artwork.evaluate(img => img.currentSrc), /clay\/house-mobile\.webp$/);
+      assert.equal(await p.locator(".brio-house").evaluate(el => el.getAnimations({subtree:true}).length), 0);
+      await p.setViewportSize({width:360,height:500});
+      assert(await p.evaluate(() => document.scrollingElement.scrollHeight === innerHeight));
+      await p.screenshot({path:"test-results/building-clay-360-short.png"});
+      await p.locator('[data-room="studio"]').click();
+      const roomArt = p.locator('.brio-window img[src="/media/building/clay/studio.webp"]');
+      await roomArt.waitFor();
+      await roomArt.evaluate(img => img.decode());
+      await p.setViewportSize({width:1440,height:900});
+      await p.goto(f.base + "/#ops/site");
+      await p.locator('input[name=buildingStyle][value=brick]').check();
+      await p.getByRole("button",{name:"건물 디자인 적용"}).click();
+      await p.getByText("빌딩 디자인을 적용했습니다.",{exact:true}).waitFor();
+      await p.getByLabel("대표 제목").fill("이번 주 콘브리오 장보기");
+      await p.getByRole("button", { name: "구매자 홈 저장" }).click();
+      await p.getByText("구매자 홈을 저장했습니다.", { exact: true }).waitFor();
+      await p.goto(f.base + "/");
+      await p.locator('.brio-art img[src="/media/building/brick/house.webp"]').waitFor();
+      await p.locator('[data-room="partner"]').click();
+      await p.locator('.brio-window img[src="/media/building/brick/partner.webp"]').waitFor();
+      for(const [route,room] of [["product/1","market"],["orders","pickup"],["partner-inquiry","partner"]]) {
+        await p.goto(f.base+"/#"+route);
+        await p.locator(`.brio-context img[src="/media/building/brick/${room}.webp"]`).waitFor();
+        assert.equal(await p.locator("html").getAttribute("data-building-style"),"brick");
+      }
+      await p.goto(f.base+"/#login/register");
+      assert.equal(await p.locator(".account-card").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(255, 246, 236)");
+      await p.goto(f.base + "/#home");
+      await p
+        .getByRole("heading", { name: "이번 주 콘브리오 장보기" })
+        .waitFor();
+      assert.equal(
+        await p.locator("html").getAttribute("data-app-font"),
+        "hahmlet",
+      );
+    }
+    await p.goto(f.base + "/#ops/home");
+    if (role === "owner") {
+      await p.setViewportSize({ width: 360, height: 800 });
+      await p.locator(".op-hamb").click();
+    }
+    await p.locator(".op-sidefoot").getByRole("link", { name: "메인으로", exact: true }).click();
+    await p.getByRole("navigation", { name: "건물 층별 안내" }).waitFor();
+    assert.equal(p.url(), f.base + "/");
     await ctx.close();
   }
   assert.deepEqual(errors, []);

@@ -88,6 +88,11 @@ CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY,storeId TEXT,productId 
 CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY,handling INTEGER,extra INTEGER,reward INTEGER,cycle TEXT);
 CREATE TABLE IF NOT EXISTS visits (visitor TEXT,storeId TEXT,source TEXT,PRIMARY KEY(visitor,storeId,source));
 CREATE TABLE IF NOT EXISTS credentials (username TEXT PRIMARY KEY,userId TEXT UNIQUE REFERENCES users,salt TEXT,hash TEXT);
+CREATE TABLE IF NOT EXISTS socialIdentities (provider TEXT NOT NULL,subject TEXT NOT NULL,userId TEXT NOT NULL REFERENCES users,PRIMARY KEY(provider,subject));
+CREATE TABLE IF NOT EXISTS talkTopups (id TEXT PRIMARY KEY,storeId TEXT NOT NULL REFERENCES stores,quantity INTEGER NOT NULL,created TEXT NOT NULL,approved TEXT,approvedBy TEXT);
+CREATE TABLE IF NOT EXISTS talkBatches (id TEXT PRIMARY KEY,storeId TEXT NOT NULL REFERENCES stores,kind TEXT NOT NULL,orderId TEXT NOT NULL,created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS talkDeliveries (batchId TEXT NOT NULL REFERENCES talkBatches,userId TEXT NOT NULL REFERENCES users,status TEXT NOT NULL,providerRef TEXT,PRIMARY KEY(batchId,userId));
+CREATE TABLE IF NOT EXISTS socialFlows (digest TEXT PRIMARY KEY,provider TEXT NOT NULL,expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS consentHistory (id INTEGER PRIMARY KEY,userId TEXT,channel TEXT,enabled INTEGER,created TEXT);
 CREATE TABLE IF NOT EXISTS supplierSettlements (id TEXT PRIMARY KEY,supplier TEXT,storeId TEXT,date TEXT,name TEXT,quantity INTEGER,unitCost INTEGER,total INTEGER,status TEXT,procurementId TEXT UNIQUE);
 CREATE TABLE IF NOT EXISTS coupons (code TEXT PRIMARY KEY,kind TEXT,amount INTEGER,enabled INTEGER);
@@ -99,6 +104,9 @@ CREATE TABLE IF NOT EXISTS wishes (userId TEXT,productId TEXT,created TEXT,PRIMA
 CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY,userId TEXT,title TEXT,body TEXT,link TEXT DEFAULT '',created TEXT,read INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS leads (id TEXT PRIMARY KEY,userId TEXT DEFAULT '',name TEXT,phone TEXT,region TEXT,storeType TEXT,body TEXT,status TEXT DEFAULT 'new',memo TEXT DEFAULT '',created TEXT);
 CREATE TABLE IF NOT EXISTS inviteUses (code TEXT,userId TEXT,storeId TEXT,created TEXT,PRIMARY KEY(code,userId));
+CREATE TABLE IF NOT EXISTS malls (storeId TEXT PRIMARY KEY REFERENCES stores(id), title TEXT NOT NULL, description TEXT NOT NULL, banner TEXT NOT NULL, theme TEXT NOT NULL, enabled INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS siteAppearance (id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS storeShares (storeId TEXT PRIMARY KEY REFERENCES stores(id), rate INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS chat_scope ON chats(broadcastId,id);
 CREATE INDEX IF NOT EXISTS notice_scope ON notices(userId,id);
 CREATE INDEX IF NOT EXISTS order_scope ON orders(storeId,userId,status);
@@ -111,7 +119,7 @@ if (
 )
   throw Error("환경별 데이터베이스 경로를 분리해 주세요.");
 run("INSERT OR IGNORE INTO environment VALUES (?)", mode);
-run("INSERT OR IGNORE INTO settings VALUES (1,500,100,200,'월별')");
+run("INSERT OR IGNORE INTO settings(id,handling,extra,reward,cycle) VALUES (1,500,100,200,'월별')");
 // Add columns to existing preview databases without resetting orders or profiles.
 for (const [field, definition] of Object.entries({
   family: "TEXT DEFAULT ''",
@@ -137,9 +145,28 @@ for (const [table, field, definition] of [
   ["coupons", "expires", "TEXT DEFAULT ''"],
   ["coupons", "source", "TEXT DEFAULT ''"],
   ["coupons", "created", "TEXT DEFAULT ''"],
+  ["settings", "shareRate", "INTEGER NOT NULL DEFAULT 0"],
+  ["settlements", "shareRate", "INTEGER NOT NULL DEFAULT 0"],
+  ["settlements", "shareBase", "INTEGER NOT NULL DEFAULT 0"],
+  ["settlements", "shareAmount", "INTEGER NOT NULL DEFAULT 0"],
+  ["broadcasts", "provider", "TEXT NOT NULL DEFAULT 'demo'"],
+  ["broadcasts", "playbackUrl", "TEXT NOT NULL DEFAULT ''"],
+  ["broadcasts", "vodUrl", "TEXT NOT NULL DEFAULT ''"],
+  ["broadcasts", "featuredProduct", "TEXT NOT NULL DEFAULT ''"],
+  ["products", "kind", "TEXT NOT NULL DEFAULT ''"],
+  ["users", "needsPickup", "INTEGER NOT NULL DEFAULT 0"],
+  ["users", "preferredPickup", "TEXT"],
+  ["users", "address", "TEXT NOT NULL DEFAULT ''"],
+  ["stores", "latitude", "REAL"],
+  ["stores", "longitude", "REAL"],
 ]) {
-  if (!rows("PRAGMA table_info(" + table + ")").some((c) => c.name === field))
+  if (!rows("PRAGMA table_info(" + table + ")").some((c) => c.name === field)) {
     db.exec("ALTER TABLE " + table + " ADD COLUMN " + field + " " + definition);
+    if (demo && table === "stores" && field === "longitude") {
+      run("UPDATE stores SET latitude=37.728, longitude=126.736 WHERE id='unjeong'");
+      run("UPDATE stores SET latitude=37.735, longitude=126.754 WHERE id='garam'");
+    }
+  }
 }
 /** In-app notice shown in the customer's inbox (알림함). */
 export function notice(userId: string, title: string, body: string, link = "") {
@@ -199,6 +226,8 @@ if (demo && !one("SELECT id FROM stores"))
         hours: "11:00–19:00",
         type,
         phone: "031-000-0000",
+        latitude: sid === "unjeong" ? 37.728 : 37.735,
+        longitude: sid === "unjeong" ? 126.736 : 126.754,
       });
     }
     addUser(
@@ -460,3 +489,35 @@ run(
   "UPDATE products SET saleStart=min(?,date(deadline,'+9 hours')) WHERE saleStart IS NULL",
   day(),
 );
+
+/** 상품 카테고리(공구 분류). 상품 유형(daily/regular)과 별개로 장보기 분류에 쓴다. */
+export const productKinds = [
+  "과일",
+  "채소",
+  "정육·계란",
+  "수산",
+  "쌀·잡곡",
+  "간편식",
+  "유제품·음료",
+  "베이커리·간식",
+  "생활용품",
+  "기타",
+];
+/** 카테고리가 비어 있는 상품은 이름으로 분류를 추정해 채운다. */
+export function guessKind(name: string) {
+  const rules: [RegExp, string][] = [
+    [/딸기|귤|감귤|사과|토마토|포도|복숭아|블루베리|참외|수박|한라봉|키위|바나나|과일|배$/, "과일"],
+    [/버섯|고구마|감자|양파|당근|상추|배추|대파|오이|호박|브로콜리|채소|나물|마늘/, "채소"],
+    [/달걀|계란|한우|돼지|닭|정육|소고기|삼겹/, "정육·계란"],
+    [/고등어|갈치|새우|오징어|전복|굴|수산|생선|멸치/, "수산"],
+    [/쌀|현미|잡곡|보리|귀리/, "쌀·잡곡"],
+    [/우유|요거트|치즈|두유|주스|음료/, "유제품·음료"],
+    [/빵|베이커리|쿠키|과자|떡/, "베이커리·간식"],
+    [/밀키트|간편|도시락|반찬|만두/, "간편식"],
+  ];
+  return rules.find(([re]) => re.test(name))?.[1] || "기타";
+}
+for (const p of rows("SELECT id,name FROM products WHERE kind=''"))
+  run("UPDATE products SET kind=? WHERE id=?", guessKind(String(p.name)), p.id);// 본사 방송은 모든 가맹점 콘브리오몰에 송출한다(이전 데이터의 점포별 편성도 전체 송출로 맞춘다).
+run(`UPDATE broadcasts SET storeIds='["*"]' WHERE storeIds!='["*"]'`);// 가맹점을 통해 가입한 기존 고객은 그 점포로 들어온 것으로 본다.
+run("UPDATE users SET refStore=storeId WHERE role='customer' AND (refStore IS NULL OR refStore='') AND storeId!=''");

@@ -1,0 +1,293 @@
+:root {
+  --brio-forest: #23432f;
+  --brio-cream: #f8f2e6;
+  --brio-rule: #d7c9ad;
+  --brio-gold: #886324;
+  --brio-serif: "Gowun Batang", "Batang", Georgia, serif;
+  --paper: #fbf7ee;
+  --line: #dcd4c4;
+  --pastel-soft: #f5f0e4;
+}
+html[data-building-style] {
+  --brio-surface:#fffaf0; --brio-tint:#efe8d8; --brio-text:#344536;
+  --paper:var(--brio-cream); --ink:var(--brio-text); --green:var(--brio-forest);
+  --green-deep:var(--brio-forest); --line:var(--brio-rule); --pastel-soft:var(--brio-surface);
+  --pastel:var(--brio-tint); --mint:var(--brio-tint); --accent-surface:var(--brio-tint);
+  --accent-ink:var(--brio-forest); --accent-border:var(--brio-rule);
+}
+html[data-building-style="garden"] {--brio-forest:#34563d;--brio-cream:#eef2e6;--brio-surface:#f8faee;--brio-tint:#dce6d2;--brio-rule:#b7c8a8;--brio-gold:#786037;--brio-text:#374c38}
+html[data-building-style="brick"] {--brio-forest:#713e31;--brio-cream:#f7ece2;--brio-surface:#fff6ec;--brio-tint:#eedccc;--brio-rule:#ccb29c;--brio-gold:#865626;--brio-text:#523c32}
+html[data-building-style="timber"] {--brio-forest:#5e4932;--brio-cream:#f6eedf;--brio-surface:#fff7e9;--brio-tint:#eadeca;--brio-rule:#c6af8c;--brio-gold:#806128;--brio-text:#504533}
+html[data-building-style="evening"] {--brio-forest:#243e48;--brio-cream:#eef0e9;--brio-surface:#f9f5e8;--brio-tint:#dce2dc;--brio-rule:#a8b9b4;--brio-gold:#82602b;--brio-text:#34484a}
+html[data-building-style="limestone"] {--brio-forest:#394731;--brio-cream:#f3eddf;--brio-surface:#fffaf0;--brio-tint:#e6ddc7;--brio-rule:#bcb19a;--brio-gold:#815a32;--brio-text:#3e4635}
+html[data-building-style="terracotta"] {--brio-forest:#633f34;--brio-cream:#f4e7da;--brio-surface:#fff8ee;--brio-tint:#e8cdb9;--brio-rule:#c6a793;--brio-gold:#80512d;--brio-text:#4a372e}
+html[data-building-style="glasshouse"] {--brio-forest:#2c4541;--brio-cream:#e7ede6;--brio-surface:#f5f8ee;--brio-tint:#d5e0d5;--brio-rule:#a9bbb0;--brio-gold:#72542f;--brio-text:#334644}
+html[data-building-style="storybook"] {--brio-forest:#624333;--brio-cream:#f9ecd4;--brio-surface:#fff8e8;--brio-tint:#f1ddbb;--brio-rule:#c9ac87;--brio-gold:#8e532c;--brio-text:#523d31}
+html[data-building-style="clay"] {--brio-forest:#325448;--brio-cream:#f5ede0;--brio-surface:#fff9ed;--brio-tint:#dce6d9;--brio-rule:#aebfae;--brio-gold:#805130;--brio-text:#354a3f}
+.brio-house,.shop.brio-floor {color:var(--brio-forest);background:var(--brio-cream);word-break:keep-all}
+.brio-house a,.brio-floor a {text-decoration:none;color:inherit}
+.brio-mast {max-width:1560px;margin:auto;min-height:74px;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px clamp(20px,5vw,88px)}
+.brio-mast .brio-word img {display:block;width:clamp(122px,11vw,168px);height:auto}
+.brio-mast .menu-toggle {display:grid;place-items:center;border:0;background:none;color:var(--brio-forest);width:44px;height:44px;padding:7px}
+.brio-house .brio-mast {position:relative;z-index:1}
+.brio-house .brio-word {margin-right:auto}
+.brio-bag {font:600 14px/1.3 var(--app-font);padding:12px 0}
+.brio-head-account,.brio-drawer-account {display:flex;align-items:center;justify-content:center;gap:12px;font-size:14px}
+.brio-head-account a,.brio-drawer-account a,.brio-drawer-account button {display:inline-flex;align-items:center;min-height:44px}
+.brio-drawer-account a,.brio-drawer-account button {padding-inline:14px;font-weight:700}
+.brio-nearby {max-width:740px;margin:0 auto;padding:12px 0 36px}
+.brio-regions {display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 18px}
+.brio-regions button {min-height:38px;padding:6px 15px;border:1px solid var(--brio-rule);border-radius:22px;background:var(--brio-surface);color:var(--brio-forest)}
+.brio-regions button[aria-pressed=true] {background:var(--brio-forest);border-color:var(--brio-forest);color:var(--brio-surface)}
+.shop .mall-flyer {--flyer-paper:var(--brio-surface);--flyer-ink:var(--brio-text);--flyer-accent:var(--brio-forest)}
+.shop .mall-flyer.theme-market {--flyer-surface:var(--brio-tint)}
+.shop .mall-banner h1,.shop .mall-products h2 {font-family:var(--brio-serif);color:var(--brio-forest)}
+.mall-location {display:flex;align-items:center;gap:6px;font-size:14px}
+.brio-nearby article .btn {flex:none}
+.mall-directory {min-height:100svh;background:var(--brio-cream)}
+.mall-directory-head {display:flex;align-items:center;justify-content:space-between;padding:12px max(18px,calc((100% - 740px)/2));color:var(--brio-forest);background:var(--brio-surface)}
+.mall-directory-head img {width:120px}
+.mall-directory-image {display:block;max-width:900px;margin:auto}
+.mall-directory-image img {width:100%;height:clamp(130px,24vw,240px);object-fit:cover;object-position:center 55%;display:block}
+.mall-directory .brio-nearby {padding:20px clamp(16px,3vw,28px) 42px}
+.mall-directory .brio-nearby article {border:1px solid var(--brio-rule);background:var(--brio-surface);border-radius:12px;padding:16px;margin:10px 0}
+.brio-nearby h1 {font:700 clamp(30px,5vw,48px)/1.25 var(--brio-serif);margin:18px 0 6px}
+.brio-nearby label {display:grid;gap:5px;margin:20px 0 10px;font-weight:650}
+.brio-nearby input {min-height:45px;width:100%;background:var(--brio-surface);border:1px solid var(--brio-rule);border-radius:5px;padding:8px 12px}
+.brio-nearby [data-sort-distance] {border:1px solid var(--brio-rule);background:#ede9d7;padding:9px 13px;border-radius:5px}
+.brio-nearby article {display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--brio-rule);padding:15px 0}
+.brio-nearby article h2 {font-size:20px;margin:0}
+.brio-nearby article p {margin:4px 0}
+.brio-drawer-account {width:100%;max-width:26rem;flex-wrap:wrap;gap:0 10px;border-top:1px solid var(--brio-rule);padding:6px 0}
+.brio-drawer-account a,.brio-drawer-account button {padding-inline:3px}
+.brio-drawer-account button {background:none;border:0;padding:0;font:inherit}
+.brio-house {
+  box-sizing:border-box;
+  height:100dvh;
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr);
+  padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom);
+  background:radial-gradient(ellipse at 2% 36%,var(--brio-surface),transparent 60%),linear-gradient(112deg,var(--brio-cream),var(--brio-tint));
+}
+.brio-house .brio-mast {box-sizing:border-box;width:100%}
+.brio-lobby {
+  box-sizing:border-box;
+  display:grid;
+  grid-template-columns:minmax(0,.76fr) minmax(0,1.6fr);
+  grid-template-rows:minmax(0,1fr);
+  align-items:center;
+  margin:0 auto;
+  width:100%;
+  max-width:1560px;
+  min-height:0;
+  padding:0 clamp(18px,4vw,74px) clamp(8px,2vh,22px);
+}
+.brio-intro {padding:0 5% 5% 6%}
+.brio-intro h1 {margin:0;letter-spacing:-.075em;overflow-wrap:anywhere;font:700 clamp(31px,min(3.65vw,8vh),65px)/1.24 var(--brio-serif)}
+.brio-intro p {margin:clamp(10px,2.5vh,24px) 0 clamp(14px,4vh,45px);font-size:clamp(15px,1.4vw,22px);line-height:1.7;color:#605d48}
+.brio-intro small {display:inline-block;padding-top:10px;border-top:1px solid #ac9977;font-size:13px}
+.brio-intro small span {margin-left:8px;color:var(--brio-gold)}
+.brio-scene {
+  --image-ratio:var(--desktop-ratio);
+  --rail:clamp(105px,12vw,158px);
+  container-type:size;
+  align-self:stretch;
+  display:grid;
+  place-items:center;
+  min-height:0;
+}
+.brio-map {
+  position:relative;
+  isolation:isolate;
+  width:min(100%,calc(100cqh * var(--image-ratio) + var(--rail)));
+}
+.brio-art {width:calc(100% - var(--rail));mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent)}
+.brio-art picture,.brio-art img {display:block;width:100%}
+.brio-art img {height:auto;aspect-ratio:var(--image-ratio);object-fit:contain}
+.brio-levels {position:absolute;inset:0;display:grid;grid-template-rows:var(--room-tracks,19% 17% 17% 17% 30%)}
+.brio-classic .brio-levels {grid-template-rows:15% 17% 17% 16% 35%}
+.brio-levels a {position:relative;min-height:0;display:flex;align-items:center;justify-content:flex-end}
+.brio-levels a:is(:hover,:focus-visible) .brio-sign {background:var(--brio-tint)}
+.brio-sign {
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:7px;
+  width:calc(var(--rail) - 7px);
+  padding:6px;
+  border-radius:5px;
+  font-size:clamp(12px,1vw,16px);
+  line-height:1.25;
+}
+.brio-sign:before {content:"";width:7px;height:1px;background:var(--brio-rule);position:absolute;right:100%;top:50%}
+.brio-sign em {border:1px solid var(--brio-rule);border-radius:12px;padding:3px 6px;background:var(--brio-surface);white-space:nowrap;font:700 13px Georgia,serif}
+.brio-sign strong {display:block}
+.brio-sign small {display:none}
+.op-building-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:12px;grid-column:1/-1}
+.op-building-choice {display:grid;gap:7px;padding:10px;background:#fbf6e9;border:1px solid #d8cbb3;border-radius:8px;cursor:pointer;color:#23432f}
+.op-building-choice:has(input:checked){outline:2px solid #52744d;background:#f1f3df}
+.op-building-choice small {font-size:12px}
+.op-building-style-note {font-weight:700;color:#416249}
+.op-building-pair {display:grid;grid-template-columns:1fr 1fr;gap:3px}
+.op-building-pair img {display:block;width:100%;height:118px;object-fit:contain;background:#f7edd8}
+.shop .subpage .page-title,.partner-inquiry h1 {font-family:var(--brio-serif);color:var(--brio-forest)}
+.shop .site-head,.shop .footer {background-color:var(--brio-surface)}
+.shop .subpage .panel,.shop-dialog:not(.nav-drawer) {border-color:var(--brio-rule)}
+.shop.brio-floor {min-height:100svh;padding-bottom:0;background:linear-gradient(126deg,var(--brio-surface),var(--brio-cream))}
+.brio-floor .brio-mast {border-bottom:1px solid var(--brio-rule);display:grid;grid-template-columns:1fr auto 1fr}
+.brio-floor .brio-bag {justify-self:end}
+.brio-floor-inner {max-width:1240px;margin:auto;padding:clamp(20px,3.5vw,50px) clamp(18px,4.5vw,62px) 44px}
+.brio-opening {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:4%;align-items:center;margin-bottom:26px}
+.brio-heading>span,.brio-list small,.brio-section-head small {color:var(--brio-gold);font-weight:650;font-size:13px}
+.brio-heading h1 {font:700 clamp(32px,4.5vw,65px)/1.16 var(--brio-serif);letter-spacing:-.065em;margin:9px 0 14px}
+.brio-heading p,.brio-stories p,.brio-access p {line-height:1.7;margin:0;color:var(--brio-text)}
+.brio-window {overflow:hidden;border-radius:4px;aspect-ratio:2.8;background:#eadcc5}
+.brio-window img {width:100%;height:100%;display:block;object-fit:cover}
+.brio-actions,.brio-floornav,.brio-kinds {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.brio-actions {margin:18px 0 30px}
+.brio-actions a,.brio-floornav a,.brio-kinds a {border:1px solid var(--brio-rule);border-radius:5px;padding:9px 14px;font-weight:600;font-size:14px;background:var(--brio-surface)}
+.brio-actions a:first-child,.brio-kinds a[aria-current],.brio-floornav a[aria-current] {background:var(--brio-forest);color:#fff9e7;border-color:var(--brio-forest)}
+.brio-actions a span {margin-left:7px}
+.brio-stories {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,40px);margin:34px 0}
+.brio-stories article,.brio-list {border-top:1px solid #a89b78;padding-top:16px}
+.brio-stories h2,.brio-list h2,.brio-section-head h2,.brio-access h2 {font:700 clamp(19px,2.1vw,30px)/1.35 var(--brio-serif);letter-spacing:-.045em;margin:0 0 9px}
+.brio-floornav {border-top:1px solid var(--brio-rule);padding-top:20px;margin-top:32px}
+.brio-list {margin-top:20px}
+.brio-list a {display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 2px;border-bottom:1px solid var(--brio-rule)}
+.brio-list a strong {display:block;font-size:18px}
+.brio-access {padding:22px;background:var(--brio-tint);border-left:3px solid #ac8952}
+.brio-access .brio-actions {margin-bottom:0}
+.brio-calendar {background:var(--brio-surface);border-block:1px solid var(--brio-rule);padding:18px clamp(10px,2vw,25px)}
+.brio-section-head,.brio-section-head>div:not(:first-child) {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brio-section-head {margin:12px 0}
+.brio-section-head h2 {margin:0}
+.brio-calendar .brio-section-head {margin:0 0 14px}
+.brio-section-head label,.brio-section-head input {font-size:13px}
+.brio-section-head input {padding:6px;border:1px solid var(--brio-rule);border-radius:5px;background:#fffaf1;color:var(--brio-forest)}
+.brio-calendar .date-bar {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.brio-calendar .date-bar a {min-width:0;border-radius:5px;background:var(--brio-tint);border:0;text-align:center;color:var(--brio-forest)}
+.brio-calendar .date-bar a[aria-current] {background:var(--brio-forest);color:#fff8dd}
+.brio-kinds {margin:16px 0 22px}
+.brio-kinds a {border-radius:24px;padding:7px 13px}
+.brio-floor .product {background:#fffdf7;border-color:var(--brio-rule)}
+.brio-text-link {display:inline-block;text-decoration:underline!important;margin-top:20px}
+.shop-dialog.nav-drawer.brio-drawer[open] {
+  inset:0 auto 0 0;margin:0;width:52vw;height:100dvh;box-sizing:border-box;
+  border:0;border-right:1px solid var(--brio-rule);border-radius:0;
+  background:linear-gradient(145deg,var(--brio-surface),var(--brio-cream));color:var(--brio-forest);
+  padding:max(8px,env(safe-area-inset-top)) clamp(12px,2.5vw,36px) max(8px,env(safe-area-inset-bottom)) max(clamp(12px,2.5vw,36px),env(safe-area-inset-left));
+  display:flex;flex-direction:column;overflow:hidden;box-shadow:6px 0 24px #172d241c;
+}
+.brio-drawer::backdrop {background:rgba(26,41,32,.22);opacity:1}
+.brio-drawer .dialog-head {border:0;background:transparent;justify-content:flex-end;padding:0;flex:none}
+.brio-drawer #modal-title {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.brio-drawer .dialog-head .ib {color:var(--brio-forest);background:transparent;border:0;border-radius:4px;width:44px;height:44px}
+.brio-drawer .dialog-head .ib:focus-visible {outline:1px solid currentColor;outline-offset:-5px}
+.brio-drawer .dialog-head .ib svg {width:20px;height:20px;stroke-width:1.5}
+.brio-drawer .dialog-body {flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;align-items:center;background:transparent;padding:6px 0}
+.brio-drawer-links {width:100%;max-width:26rem;max-height:100%;overflow-y:auto;overscroll-behavior:contain;display:grid;gap:clamp(3px,1.6vh,16px)}
+.brio-drawer-footer {width:100%;max-width:26rem}
+.shop-dialog .drawer-home {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:44px;
+  padding:8px 12px;
+  border-radius:7px;
+  background:var(--brio-forest);
+  color:var(--brio-surface);
+  font-size:14px;
+  font-weight:700;
+}
+.shop-dialog .drawer-home:is(:hover,:focus-visible) {background:var(--brio-text);color:var(--brio-surface)}
+.brio-drawer-links a {display:grid;gap:4px;padding:9px 2px;color:var(--brio-forest);border-bottom:1px solid var(--brio-rule)}
+.brio-drawer-links strong {font:600 clamp(16px,5vw,26px) Georgia,serif;letter-spacing:.1em;white-space:nowrap}
+.brio-drawer-links span {color:#635944;font-size:13px}
+.brio-drawer-links a:is(:hover,:focus-visible) strong {text-decoration:underline;text-underline-offset:6px;text-decoration-color:#cda766}
+@media(max-width:830px) {
+  .brio-house {background:var(--brio-cream)}
+  .brio-mast {min-height:60px;padding:7px 14px}
+  .brio-house .brio-mast {display:grid;grid-template-columns:1fr auto 1fr;border-bottom:1px solid #d9cbb0}
+  .brio-word {justify-self:center}
+  .brio-house .brio-bag {justify-self:end}
+  .brio-head-account {justify-self:end;gap:7px;font-size:12px}
+  .brio-lobby {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:8px;padding:8px 8px 6px}
+  .brio-intro {padding:0 3%;display:flex;align-items:end;justify-content:space-between;gap:8px}
+  .brio-intro h1 {font-size:clamp(19px,min(6.5vw,5vh),35px);line-height:1.2}
+  .brio-intro p {display:none}
+  .brio-intro small {max-width:105px;flex:none;margin:0;border:0;padding:0;color:#655e48;font-size:11px}
+  .brio-scene {--image-ratio:var(--mobile-ratio);--rail:clamp(0px,calc(100cqw - 100cqh * var(--image-ratio)),112px)}
+  .brio-classic .brio-levels {grid-template-rows:20% 15.5% 16.5% 16% 32%}
+  .brio-sign {
+    width:clamp(92px,28vw,132px);
+    padding:5px;
+    border-top:1px solid var(--brio-rule);
+    background:color-mix(in srgb,var(--brio-surface) 94%,transparent);
+    font-size:clamp(11px,3vw,14px);
+  }
+  .brio-sign em {padding:0;background:none;border:0;border-radius:0}
+  .brio-sign small {display:block;font-size:10px;margin-top:2px;color:var(--brio-text)}
+  .brio-opening {grid-template-columns:1fr;gap:15px;margin-bottom:18px}
+  .brio-window {aspect-ratio:3/1}
+  .brio-heading h1 {margin:6px 0 9px}
+  .brio-heading p,.brio-stories p {font-size:15px}
+  .brio-stories {grid-template-columns:1fr;gap:18px;margin:23px 0}
+  .brio-floor .brio-mast {padding-inline:8px 16px}
+  .brio-bag {font-size:12px}
+  .brio-floor .brio-word img {width:104px}
+  .brio-floor .brio-section-head {gap:8px}
+  .brio-calendar .brio-section-head label {font-size:0}
+  .brio-calendar .brio-section-head input {width:118px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .brio-house *,.brio-floor *,.brio-drawer * {animation:none!important;transition:none!important}
+}
+
+/* The same building palette follows the customer into account and transaction screens. */
+.shop .subpage .panel,.shop .account-card,.shop .calendar-box,.shop .location-card,.shop-dialog:not(.brio-drawer) {background-color:var(--brio-surface);border-color:var(--brio-rule)}
+.shop .account-shell,.shop .account-art,.shop .account-roles a[aria-current],.shop .bottom-nav {background-color:var(--brio-tint)}
+.shop .account-card h1,.shop .page-head h1,.shop .card-meta,.shop .price strong {color:var(--brio-forest)}
+.shop .btn.primary,.partner-inquiry button[type=submit],.partner-head .partner-contact {background:var(--brio-forest);color:var(--brio-surface)}
+.shop .chip.active,.shop .account-join,.shop .account-roles a[aria-current]{color:var(--brio-forest)}
+.partner-inquiry,.partner-head,.shop .mobile-dock .bottom-nav {background:var(--brio-surface);color:var(--brio-text)}
+.partner-slide {background-color:var(--brio-cream)}
+.ops {--ink:var(--brio-text);--ivory:var(--brio-cream);--green:var(--brio-forest);--line:var(--brio-rule)}
+.ops .op-card,.ops .op-top {background:var(--brio-surface)}
+.ops .op-side {background:var(--brio-forest)}
+.brio-context {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;border-block:1px solid var(--brio-rule);background:var(--brio-surface);color:var(--brio-forest);padding-right:12px;font-size:14px;font-weight:650}
+.brio-context img {display:block;width:100px;height:40px;object-fit:cover}
+.watch {--w-panel:var(--brio-surface);--w-ink:var(--brio-text);--w-line:var(--brio-rule);--w-green:var(--brio-forest);--w-bg:color-mix(in srgb,var(--brio-forest) 36%,#0a0c0a)}
+.brio-context picture {flex-shrink:0}
+.brio-context span {margin-right:auto}
+.account-view .account-shell {border-color:var(--brio-rule);background:var(--brio-surface)}
+.account-view .account-card h1 {font-family:var(--brio-serif);color:var(--brio-forest)}
+.account-view #login-title {scroll-margin-top:88px}
+.account-view .account-jump {margin-left:auto;border:1px solid var(--brio-rule);border-radius:30px;padding:9px 14px;color:var(--brio-forest);background:var(--brio-surface);font-size:14px;font-weight:650}
+.account-view .account-test {border-block:1px solid var(--brio-rule);padding:13px 0;margin:16px 0}
+.account-view .account-test h2 {font-size:14px;margin:0}
+.account-view .account-test-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.account-view .account-test-actions button {min-height:44px;padding:6px;background:var(--brio-surface);border:1px solid var(--brio-rule)}
+.account-view .account-feedback:not(:empty) {margin:8px 0 0;font-size:14px;color:var(--brio-forest)}
+.account-view .account-feedback:empty {display:none}
+@media(max-width:830px){
+  .shop.account-view .main-area {width:100%;max-width:none;margin:0;padding:0}
+  .account-view .account-shell {margin:0 auto;max-width:620px;border:0;border-radius:0;box-shadow:none}
+  .account-view .account-card {padding:21px clamp(18px,6vw,35px) 30px}
+  .account-view .mobile-dock {display:none}
+  .account-view .login-benefit-controls {padding:6px 18px 12px}
+  .account-view .account-art {position:relative}
+}
+@media(max-width:380px) {
+  .brio-house .brio-mast .brio-word img {width:108px}
+  .brio-house .brio-mast {column-gap:8px}
+  .brio-intro small {max-width:80px}
+}
+@media(max-height:520px) {
+  .brio-house .brio-mast {min-height:48px;padding-block:2px}
+  .brio-intro small,.brio-sign small {display:none}
+}
+@media(max-width:830px) and (max-height:500px) and (orientation:landscape) {
+  .brio-lobby {grid-template-columns:minmax(0,.8fr) minmax(0,1.7fr);grid-template-rows:minmax(0,1fr);padding:0 16px 5px}
+  .brio-intro {display:block}
+  .brio-intro h1 {font-size:clamp(20px,5vh,30px)}
+}

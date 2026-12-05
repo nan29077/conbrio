@@ -1,4 +1,13 @@
-import { rows, one, run, demo, type Row, now, day } from "./db.ts";
+import { memberPrice } from "./access.ts";
+import { rows, one, run, demo, type Row, now, day, productKinds } from "./db.ts";
+import { talkOverview } from "./store-talk.ts";
+import {
+  mallAccess,
+  mallOperations,
+  ownerMallPreview,
+  publicMall,
+  siteAppearance,
+} from "./mall.ts";
 
 export const brand = {
   name: "콘브리오",
@@ -7,7 +16,7 @@ export const brand = {
   logo: "/media/mark.svg",
   wordmark: "/media/wordmark.webp",
   wordmarkLight: "/media/wordmark-light.webp",
-  color: "#214b36",
+  color: "#36674e",
 };
 export class AppError extends Error {
   status: number;
@@ -62,26 +71,47 @@ export function scoped(user: Row, sid: string) {
     403,
   );
 }
+/** 본사 방송은 모든 가맹점 콘브리오몰에 송출한다. 저장값 ["*"]는 현재 등록된 모든 점포를 뜻한다. */
+export const ALL_STORES = '["*"]';
 export function broadcasts() {
-  return rows("SELECT * FROM broadcasts ORDER BY start DESC").map(
-    (b) =>
-      ({
-        ...b,
-        productIds: JSON.parse(b.productIds) as string[],
-        storeIds: JSON.parse(b.storeIds) as string[],
-      }) as Row,
-  );
+  const everyStore = rows("SELECT id FROM stores ORDER BY rowid").map((s) => String(s.id));
+  return rows("SELECT * FROM broadcasts ORDER BY start DESC").map((b) => {
+    const ids = JSON.parse(b.storeIds) as string[];
+    return {
+      ...b,
+      productIds: JSON.parse(b.productIds) as string[],
+      storeIds: ids.includes("*") ? everyStore : ids,
+    } as Row;
+  });
+}
+/** 라이브 제목: 방송일의 날짜와 요일(예: 12월 5일 토요일). 같은 날 회차가 더 있으면 회차 번호를 붙인다. */
+export function liveTitle(start: string, exceptId = "") {
+  const kst = (iso: string) => new Date(Date.parse(iso) + 9 * 3600000);
+  const d = kst(start);
+  const key = d.toISOString().slice(0, 10);
+  const weekday = ["일", "월", "화", "수", "목", "금", "토"][d.getUTCDay()];
+  const base = `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${weekday}요일`;
+  const same = rows("SELECT id,start FROM broadcasts WHERE id!=?", exceptId).filter(
+    (x) => kst(x.start).toISOString().slice(0, 10) === key && Date.parse(x.start) <= Date.parse(start),
+  ).length;
+  return same ? `${base} ${same + 1}회차` : base;
 }
 export function sale(
   user: Row | undefined,
   p: Row,
   store: string,
   shows: Row[],
+  mallEligible?: boolean,
+  memberOk?: boolean,
 ) {
   const candidates = shows
     .filter(
       (b) =>
         b.state === "live" &&
+        (mallEligible === undefined ||
+          new Date(Date.parse(b.start) + 9 * 3600000)
+            .toISOString()
+            .slice(0, 10) === day()) &&
         b.productIds.includes(p.id) &&
         b.storeIds.includes(store),
     )
@@ -95,18 +125,19 @@ export function sale(
     }));
   const current = candidates
     .filter(
-      (x) =>
-        !x.offer ||
-        ((x.offer.cap == null || x.offer.cap > x.offer.sold) &&
-          x.offer.price < p.member),
+      ({ offer }) =>
+        (offer?.price ?? p.live) < p.member &&
+        (offer?.cap == null || offer.cap > offer.sold),
     )
     .sort((a, b) => (a.offer?.price ?? p.live) - (b.offer?.price ?? p.live))[0];
   const show = current?.show;
-  const type = user?.invited ? (show ? "live" : "member") : "regular";
+  const type =
+    (mallEligible ?? memberOk ?? !!user?.invited) ? (show ? "live" : "member") : "regular";
   return {
     price: type === "live" ? (current?.offer?.price ?? p.live) : p[type],
     priceType: type,
-    broadcastId: show?.id ?? null,
+    broadcastId:
+      mallEligible === undefined || type === "live" ? (show?.id ?? null) : null,
   };
 }
 export function memberView(u: Row) {
@@ -116,6 +147,7 @@ export function memberView(u: Row) {
     name: u.name,
     storeId: u.storeId,
     favoriteStore: u.favoriteStore,
+    needsPickup: !!u.needsPickup,
     invited: !!u.invited,
     avatar: u.avatar,
     profileImage:
@@ -163,7 +195,7 @@ export function audience(actor: Row) {
         ...memberView(u),
         storeId: owner ? sid : u.favoriteStore,
         source: u.source,
-        phone: u.phone,
+        phone: String(u.phone || "").replace(/^(01\d)\d+(\d{4})$/,"$1-****-$2"),
         lastPickup:
           one(
             "SELECT max(date) AS date FROM orders WHERE userId=? AND status='picked'" +
@@ -299,71 +331,101 @@ function dashboard(u: Row) {
     templates,
     tickets: select("tickets"),
     messages,
+    talk: talkOverview(u),
     refunds,
     requests,
     settings: one("SELECT * FROM settings"),
+    ...mallOperations(u),
     stats,
     analytics,
     suppliers: [...new Set(products.map((p: Row) => p.supplier))],
   };
 }
-export function state(user: Row | undefined, requested: string | null) {
+export function state(
+  user: Row | undefined,
+  requested: string | null,
+  mallId?: string,
+  code?: string,
+  preview = false,
+  entry: string | null = null,
+  offer = "",
+) {
   const stores = rows("SELECT * FROM stores ORDER BY rowid");
+  // 가맹점 링크·QR·초대 없이 들어온 고객은 상품과 라이브를 볼 수 없다(entry === "").
+  const gate = entry === "";
+  const draft = preview ? ownerMallPreview(user, mallId) : null;
+  const mall = draft || publicMall(mallId);
+  const eligible = !!mall && !draft && mallAccess(mall.storeId, code);
+  const appearance = siteAppearance();
   const sid =
+    mall?.storeId ??
+    (entry || undefined) ??
     stores.find((s) => s.id === requested)?.id ??
     user?.favoriteStore ??
     stores[0]?.id ??
     "";
   const shows = broadcasts();
+  // 비로그인·일반 회원은 정상가. 초대 회원이거나 쿠폰·추천 링크로 들어온 경우에만 할인가.
+  const memberOk = memberPrice(user, sid, offer);
+  // 공동구매 진행 현황: 이 점포의 신청 수량과 참여 인원(실제 주문 기준).
+  const joined = new Map(
+    rows(
+      "SELECT i.productId,sum(i.quantity-i.refunded) AS qty,count(DISTINCT o.userId) AS buyers FROM items i JOIN orders o ON o.id=i.orderId WHERE o.storeId=? AND o.status!='refunded' GROUP BY i.productId",
+      sid,
+    ).map((r) => [String(r.productId), r]),
+  );
   if (user?.role === "admin")
     for (const b of shows)
       b.offers = rows(
         'SELECT productId,price,cap AS "limit",sold FROM offers WHERE broadcastId=?',
         b.id,
       );
-  const products = rows("SELECT * FROM products ORDER BY rowid").flatMap(
-    (p) => {
-      const alloc = rows(
-        "SELECT date,stock,closed FROM allocations WHERE productId=? AND storeId=? AND enabled=1 ORDER BY date",
-        p.id,
-        sid,
-      );
-      if (!alloc.length) return [];
-      const available = alloc.filter(
-        (a) => a.date >= day() && !a.closed && a.stock > 0,
-      );
-      const a = available[0] || alloc.at(-1)!;
-      const evidence = p.comparison ? JSON.parse(p.comparison) : null;
-      const comparison =
-        evidence?.verified && evidence.unit === p.unit ? evidence : null;
-      return [
-        {
-          id: p.id,
-          name: p.name,
-          unit: p.unit,
-          family: p.family,
-          optionName: p.optionName,
-          comparison,
-          category: p.category,
-          saleStart: p.saleStart,
-          image: p.image,
-          regular: p.regular,
-          ...sale(user, p, sid, shows),
-          stock:
-            available.length &&
-            p.saleStart <= day() &&
-            Date.parse(p.deadline) > Date.now()
-              ? a.stock
-              : 0,
-          date: a.date,
-          dates: available.map((x) => x.date),
-          stocks: Object.fromEntries(available.map((x) => [x.date, x.stock])),
-          deadline: p.deadline,
-          description: p.description,
-        },
-      ];
-    },
-  );
+  const products = (
+    gate || (mallId && !mall) ? [] : rows("SELECT * FROM products ORDER BY rowid")
+  ).flatMap((p) => {
+    const alloc = rows(
+      "SELECT date,stock,closed FROM allocations WHERE productId=? AND storeId=? AND enabled=1 ORDER BY date",
+      p.id,
+      sid,
+    );
+    if (!alloc.length) return [];
+    const available = alloc.filter(
+      (a) => a.date >= day() && !a.closed && a.stock > 0,
+    );
+    const a = available[0] || alloc.at(-1)!;
+    const evidence = p.comparison ? JSON.parse(p.comparison) : null;
+    const comparison =
+      evidence?.verified && evidence.unit === p.unit ? evidence : null;
+    return [
+      {
+        id: p.id,
+        name: p.name,
+        unit: p.unit,
+        family: p.family,
+        optionName: p.optionName,
+        comparison,
+        category: p.category,
+        kind: p.kind || "기타",
+        saleStart: p.saleStart,
+        image: p.image,
+        regular: p.regular,
+        ...sale(user, p, sid, shows, mall ? eligible : undefined, memberOk),
+        joined: Number(joined.get(String(p.id))?.qty || 0),
+        buyers: Number(joined.get(String(p.id))?.buyers || 0),
+        stock:
+          available.length &&
+          p.saleStart <= day() &&
+          Date.parse(p.deadline) > Date.now()
+            ? a.stock
+            : 0,
+        date: a.date,
+        dates: available.map((x) => x.date),
+        stocks: Object.fromEntries(available.map((x) => [x.date, x.stock])),
+        deadline: p.deadline,
+        description: p.description,
+      },
+    ];
+  });
   const ops = !!user && ["admin", "owner"].includes(user.role);
   const refunds = user
     ? rows(
@@ -372,16 +434,28 @@ export function state(user: Row | undefined, requested: string | null) {
       )
     : [];
   return {
-    brand,
+    brand: { ...brand, slogan: appearance.slogan || brand.slogan },
+    appearance,
+    mall: mall ? { ...mall, eligible, preview: !!draft } : null,
+    mallStores: rows("SELECT storeId FROM malls WHERE enabled=1").map(
+      (row) => row.storeId,
+    ),
     demo,
-    user: user ? memberView(user) : null,
+    user: user ? { ...memberView(user), username: user.username || null,
+      address:user.address, phone:user.phone?.includes("*") ? "" : user.phone,
+      needsProfile:!user.address && !!one("SELECT 1 FROM socialIdentities WHERE userId=?",user.id) } : null,
     stores,
     storeId: sid,
+    gate,
+    entry: entry || null,
     products,
+    kinds: productKinds,
     broadcasts:
       ops && user?.role === "admin"
         ? shows
-        : shows.filter(
+        : gate
+          ? []
+          : shows.filter(
             (b) =>
               b.storeIds.includes(ops ? user!.storeId : sid) &&
               b.state !== "rehearsal",
@@ -399,10 +473,16 @@ export function state(user: Row | undefined, requested: string | null) {
         ).map((x) => x.broadcastId)
       : [],
     wishes: user
-      ? rows("SELECT productId FROM wishes WHERE userId=? ORDER BY created DESC", user.id).map((x) => x.productId)
+      ? rows(
+          "SELECT productId FROM wishes WHERE userId=? ORDER BY created DESC",
+          user.id,
+        ).map((x) => x.productId)
       : [],
     notices: user
-      ? rows("SELECT id,title,body,link,created,read FROM notices WHERE userId=? ORDER BY id DESC LIMIT 60", user.id)
+      ? rows(
+          "SELECT id,title,body,link,created,read FROM notices WHERE userId=? ORDER BY id DESC LIMIT 60",
+          user.id,
+        )
       : [],
     demoInvite: demo ? "UNJEONG" : "",
     ops: ops ? dashboard(user!) : null,

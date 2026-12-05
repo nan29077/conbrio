@@ -1,12 +1,13 @@
 // 라이브 채팅, 찜, 알림함, 가맹 상담, 환불 반려·전체 취소, 방송 수정처럼
 // 고객과 운영자가 주고받는 기능을 모은다.
+import { checkBroadcast, deleteBroadcast } from "./access.ts";
 import { one, rows, run, insert, id, now, notice, type Row } from "./db.ts";
-import { ensure, str, integer, datetime, scoped, memberView } from "./model.ts";
+import { ensure, str, integer, datetime, scoped, memberView, liveTitle, ALL_STORES } from "./model.ts";
 
 const chatGap = new Map<string, number>();
 const chatLimit = 200;
 
-export function chatList(user: Row | undefined, broadcastId: string, after = 0) {
+export function chatList(user: Row | undefined, broadcastId: string, after = 0, viewer = "") {
   const show = one("SELECT * FROM broadcasts WHERE id=?", broadcastId);
   ensure(
     show && (show.state !== "rehearsal" || user?.role === "admin"),
@@ -41,7 +42,20 @@ export function chatList(user: Row | undefined, broadcastId: string, after = 0) 
     chats: list,
     pinned: pinned || null,
     talkers: viewers,
+    // 시청 화면은 채팅과 함께 소개 상품을 받아, 새로고침 없이 ‘지금 소개 중’을 바꾼다.
+    featured: ["live", "paused"].includes(show.state) ? show.featuredProduct || "" : "",
+    watching: watching(broadcastId, viewer || user?.id || ""),
   };
+}
+/** 최근 40초 안에 채팅 창을 열어 둔 시청자 수(서버 메모리 기준). */
+const watchers = new Map<string, Map<string, number>>();
+export function watching(broadcastId: string, viewer: string) {
+  const now = Date.now();
+  const seen = watchers.get(broadcastId) || new Map<string, number>();
+  watchers.set(broadcastId, seen);
+  if (viewer) seen.set(viewer, now);
+  for (const [k, t] of seen) if (now - t > 40000) seen.delete(k);
+  return seen.size;
 }
 
 function postChat(user: Row, b: Row) {
@@ -197,23 +211,25 @@ function editBroadcast(user: Row, b: Row) {
   ensure(show, "방송 회차가 없습니다.", 404);
   ensure(["scheduled", "rehearsal"].includes(show.state), "방송 전 회차만 수정할 수 있습니다.", 409);
   const start = datetime(b.start);
-  const { storeIds } = b;
-  ensure(
-    Array.isArray(storeIds) && storeIds.length && storeIds.every((s) => one("SELECT id FROM stores WHERE id=?", str(s))),
-    "참여 점포를 선택해 주세요.",
-  );
-  const kst = (iso: string) => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10);
-  const sameDay = rows("SELECT start FROM broadcasts WHERE id!=?", show.id).filter(
-    (x) => kst(x.start) === kst(start),
-  ).length;
-  ensure(sameDay < 2, "하루 최대 두 회차를 편성할 수 있습니다.", 409);
+  // 편성 상품도 방송 전까지 바꿀 수 있다. 빠진 상품의 회차 특가는 지운다.
+  const productIds = Array.isArray(b.productIds)
+    ? b.productIds.map((p: unknown) => str(p))
+    : (JSON.parse(show.productIds) as string[]);
+  // 하루 한 방송, 상품 20~30개, 지난 시각·판매 기간 밖 상품 금지(src/access.ts).
+  checkBroadcast(productIds, start, show.id, Date.parse(start) !== Date.parse(show.start));
+  for (const o of rows("SELECT productId FROM offers WHERE broadcastId=?", show.id))
+    if (!productIds.includes(o.productId))
+      run("DELETE FROM offers WHERE broadcastId=? AND productId=?", show.id, o.productId);
+  if (!productIds.includes(show.featuredProduct))
+    run("UPDATE broadcasts SET featuredProduct='' WHERE id=?", show.id);
   const image = b.image || show.image;
   ensure(/^\/media\/[a-zA-Z0-9_.-]+$/.test(image), "썸네일 경로를 확인해 주세요.");
   run(
-    "UPDATE broadcasts SET title=?,start=?,storeIds=?,image=? WHERE id=?",
-    str(b.title),
+    "UPDATE broadcasts SET title=?,start=?,storeIds=?,productIds=?,image=? WHERE id=?",
+    liveTitle(start, show.id),
     start,
-    JSON.stringify(storeIds),
+    ALL_STORES,
+    JSON.stringify(productIds),
     image,
     show.id,
   );
@@ -252,6 +268,8 @@ export function communityAction(user: Row, b: Row): Row | undefined {
       return createLead(user, b);
     case "leadUpdate":
       return updateLead(user, b);
+    case "broadcastDelete":
+      return deleteBroadcast(user, b);
     case "broadcastEdit":
       return editBroadcast(user, b);
   }

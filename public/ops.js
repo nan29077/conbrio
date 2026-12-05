@@ -1,4 +1,5 @@
 import { requestKey } from "./request-key.js";
+import { pickerTools, livePickerNote } from "./live-picker.js";
 const sections = {
   home: ["운영 홈", "grid"],
   members: ["회원 관리", "users"],
@@ -7,11 +8,21 @@ const sections = {
   procurements: ["발주 · 입고", "box"],
   settlements: ["정산 관리", "wallet"],
   promos: ["쿠폰 · 추천 링크", "chart"],
-  broadcasts: ["방송 관리", "live"],
+  malls: ["콘브리오몰 관리", "store"],
+  broadcasts: ["라이브커머스 관리", "live"],
   messages: ["메시지 · 문의", "mail"],
+  talk: ["알림톡 관리", "mail"],
   leads: ["가맹 상담", "store"],
+  site: ["사이트 관리", "sliders"],
   settings: ["운영 설정", "sliders"],
 };
+const navigation = [
+  ["매장 운영", ["home", "orders", "procurements", "settlements"]],
+  ["판매 · 홍보", ["products", "malls", "promos", "broadcasts"]],
+  ["고객 관리", ["members", "messages", "talk"]],
+  ["가맹 · 설정", ["leads", "site", "settings"]],
+];
+const headquartersSections = new Set(["broadcasts", "leads", "site"]);
 const paths = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   users:
@@ -199,6 +210,8 @@ const input = (name, value = "", type = "text", rest = "required") =>
   ">";
 const number = (name, value = 0, min = 0) =>
   input(name, value, "number", 'required min="' + min + '" step="1"');
+const hidden = (name, value) =>
+  '<input type="hidden" name="' + name + '" value="' + text(value) + '">';
 const select = (name, pairs, selected = "") =>
   '<select name="' + name + '">' + options(pairs, selected) + "</select>";
 const area = (name, value = "") =>
@@ -345,35 +358,34 @@ export async function renderOps(root, data, helpers) {
     .filter((s) => admin || same(s.id, u.storeId))
     .map((s) => [s.id, s.name]);
   const sectionKey = location.hash.slice(1).split("/")[1] || "home";
+  const canOpenSection = (key) => admin || !headquartersSections.has(key);
   const current =
-    Object.hasOwn(sections, sectionKey) &&
-    (!["broadcasts", "leads"].includes(sectionKey) || admin)
+    Object.hasOwn(sections, sectionKey) && canOpenSection(sectionKey)
       ? sectionKey
       : "home";
   const branch = admin ? "콘브리오 본사" : own?.name || "내 픽업점";
-  const caption = admin ? "본사 운영" : "점포 운영";
-  const navItems = Object.entries(sections)
-    .filter(([k]) => admin || !["broadcasts", "leads"].includes(k))
-    .map(
-      ([k, [title, key]]) =>
-        '<button type="button"' +
-        attr("do", "navigate") +
-        attr("id", k) +
-        (k === current ? ' aria-current="page"' : "") +
-        ">" +
-        icon(key) +
-        text(title) +
-        "</button>",
-    )
-    .join("");
+  const roleLabel = admin ? "최고관리자" : "가맹점주";
+  const accountSummary = `<section class="op-sidebar-account" aria-label="로그인한 운영 계정">
+    ${profile(u)}
+    <div class="op-account-details"><span class="op-account-role">${roleLabel}</span>
+      <strong>${text(u.name)}</strong><span class="op-account-id">${u.username ? "로그인 아이디" : "계정 ID"} · ${text(u.username || u.id)}</span>
+    </div></section>`;
+  const navItems = navigation.map(([heading, keys]) => {
+    const links = keys.filter(canOpenSection).map((key) => {
+      const [title, symbol] = sections[key];
+      return `<button type="button" data-do="navigate" data-id="${key}"${key === current ? ' aria-current="page"' : ""}>${icon(symbol)}${text(title)}</button>`;
+    }).join("");
+    return `<details class="op-nav-group"${keys.includes(current) ? " open" : ""}><summary>${text(heading)}</summary><div class="op-nav">${links}</div></details>`;
+  }).join("");
   root.innerHTML =
-    '<div class="ops"><div class="op-layout"><button class="op-veil" type="button" data-do="drawer" aria-label="메뉴 닫기"></button><aside class="op-side" id="operations-navigation"><a class="op-brand" href="#home"><img alt="콘브리오 CON BRIO" src="/media/wordmark-light.webp"></a><small>' +
-    text(caption) +
-    '</small><nav class="op-nav" aria-label="운영 메뉴">' +
+    '<div class="ops"><div class="op-layout"><button class="op-veil" type="button" data-do="drawer" aria-label="메뉴 닫기"></button><aside class="op-side" id="operations-navigation"><div class="op-sidehead"><a class="op-brand" href="/" aria-label="콘브리오 홈"><img alt="콘브리오 CON BRIO" src="/media/wordmark.webp"></a><button type="button" class="op-side-close" data-do="drawer" aria-label="운영 메뉴 닫기" aria-controls="operations-navigation">' +
+    icon("close") + '</button></div>' +
+    accountSummary +
+    '<nav class="op-menu" aria-label="운영 메뉴">' +
     navItems +
-    '</nav><div class="op-sidefoot op-nav"><a href="#home">' +
+    '</nav><div class="op-sidefoot op-nav"><a href="/">' +
     icon("store") +
-    '고객몰로 돌아가기</a><button type="button" data-do="logout">' +
+    '메인으로</a><button type="button" data-do="logout">' +
     icon("logout") +
     '로그아웃</button></div></aside><div class="op-body"><header class="op-top"><div><button class="op-hamb op-iconbtn" data-do="drawer" aria-label="운영 메뉴" aria-controls="operations-navigation" aria-expanded="false">' +
     icon("menu") +
@@ -381,11 +393,7 @@ export async function renderOps(root, data, helpers) {
     icon("store") +
     "<strong>" +
     text(branch) +
-    '</strong></div><div class="op-account">' +
-    profile(u) +
-    "<span>" +
-    text(u.name) +
-    '</span></div></header><div class="op-inner"><header class="op-heading"><div><h1>' +
+    '</strong></div></header><div class="op-inner"><header class="op-heading"><div><h1>' +
     text(
       current === "home"
         ? admin
@@ -419,6 +427,14 @@ export async function renderOps(root, data, helpers) {
       html;
     if (!dlg.open) dlg.showModal();
   }
+  function mallShortcut(storeId) {
+    const published = (data.mallStores || []).includes(storeId);
+    const url = "/?" + new URLSearchParams({
+      mall: storeId,
+      ...(published ? {} : { preview: "1" }),
+    });
+    return `<a class="op-btn primary" href="${text(url)}" target="_blank" rel="noopener">내 콘브리오몰 바로가기</a>`;
+  }
   function drawHome() {
     const paidOrders = orders.filter((o) => o.status !== "refunded");
     const openSettles = settlements.filter((s) => s.status !== "paid");
@@ -449,6 +465,7 @@ export async function renderOps(root, data, helpers) {
       nav("procurements", "입고 확인") +
       nav("orders", "픽업 확인") +
       nav("members", "회원 검색") +
+      (!admin && own ? mallShortcut(own.id) : "") +
       "</div>";
     const flow = storeChoices.map(([id, name]) => {
       const list = orders.filter((o) => same(o.storeId, id));
@@ -1064,6 +1081,58 @@ export async function renderOps(root, data, helpers) {
       ]),
     );
   }
+  function broadcastStudio() {
+    const studioCard = (show) => {
+      const thumbnail = /^\/media\/[\w.-]+$/.test(show.image || "") ? show.image : "/media/live.webp";
+      const href = "/?broadcast=" + encodeURIComponent(show.id);
+      return `<article class="op-studio-record ${show.state === "live" ? "is-live" : ""}">
+        <div class="op-studio-head"><img src="${text(thumbnail)}" alt="" loading="lazy">
+          <div>${mark(label(show.state), show.state === "live" ? "warn" : "")}<h3>${text(show.title)}</h3><p>${text(time(show.start))} · ${show.provider === "ivs" ? "AWS IVS" : "시연 영상"}</p></div>
+        </div>
+        <ul>${(show.productIds || []).map((id) => {
+          const offer = (show.offers || []).find((row) => same(row.productId, id));
+          return `<li><span>${text(productName(id))} ${same(show.featuredProduct, id) ? mark("지금 소개") : ""}</span><strong>${text(won(offer?.price ?? find(products, id)?.live))}</strong></li>`;
+        }).join("")}</ul>
+        <div class="op-actions">${button("show", "방송 상세·상품·채팅", show.id, "primary")}<a class="op-btn" href="${text(href)}">시청 페이지</a></div>
+      </article>`;
+    };
+    const ongoing = shows.filter((show) => !["ended", "processing", "vod"].includes(show.state));
+    const ended = shows.filter((show) => ["ended", "processing", "vod"].includes(show.state));
+    return card("라이브·편성 " + ongoing.length + "개", ongoing.map(studioCard).join("") || blank("진행 중이거나 편성된 방송이 없습니다."), button("newShow", "새 라이브", "", "primary")) +
+      card("지난 방송 " + ended.length + "개", ended.map(studioCard).join("") || blank("지난 방송이 없습니다."));
+  }
+  function talkView() {
+    const kindName={branch:"지점 공동구매",head:"본사 공동구매",ready:"픽업 알림톡"};
+    const statusName={demo:"시연 완료",queued:"발송 대기",accepted:"대행사 접수",checking:"접수 확인 필요",rejected:"접수 거절 · 건수 복원",excluded:"대상 제외 · 건수 복원"};
+    return data.ops.talk.map(wallet=>{
+      const sid=wallet.storeId;
+      const enabled=data.mallStores.includes(sid);
+      const branchLink="/?mall="+encodeURIComponent(sid)+"&amp;source=kakao";
+      const topups=wallet.topups.map(item=>[text(time(item.created)),count(item.quantity)+"건",item.approved?"승인 완료":admin?form("talkApprove",hidden("id",item.id)+hidden("storeId",sid),"입금 확인·승인"):"승인 대기"]);
+      const batches=wallet.batches.map(row=>[text(time(row.created)),text(kindName[row.kind]),text(statusName[row.status]),count(row.quantity)+"건"]);
+      const readyOrders=orders.filter(o=>o.storeId===sid && o.status==="ready");
+      const campaign=(kind,content,label)=>form("talkPreview",hidden("kind",kind)+hidden("storeId",sid)+content,label);
+      return card(storeName(sid)+" · 잔여 "+count(wallet.balance)+"건",
+        note(data.demo?"시연 환경에서는 실제 요금과 카카오톡 발송 없이 흐름을 확인합니다.":"수신자 한 명당 발송권 1건을 사용합니다.")+
+        '<div class="op-talk-tools"><section><h3>발송권 충전</h3>'+form("talkTopup",hidden("storeId",sid)+hidden("key",requestKey())+field("충전 요청 건수",number("quantity",100,1)),"충전 요청")+
+        note("본사에서 입금을 확인하고 승인하면 잔여 건수에 반영됩니다.")+'</section><section><h3>공동구매 소식</h3>'+
+        note("이 지점을 단골로 선택하고 카카오 광고 수신에 동의한 구매자에게 보냅니다.")+
+        (enabled?'<a class="op-btn" target="_blank" rel="noopener" href="'+branchLink+'">지점 공동구매 보기</a>':note("콘브리오몰 관리에서 이 지점을 먼저 공개해 주세요."))+
+        (wallet.promoReady && enabled?campaign("branch","","지점 발송 대상 확인"):"")+
+        (admin && data.mallStores.length?'<a class="op-btn" href="/?source=kakao&amp;catalog=mall-stores" target="_blank" rel="noopener">본사 지점 선택 화면 보기</a>'+
+          (wallet.promoReady?campaign("head","","본사 링크 발송 대상 확인"):""):"")+
+        (!wallet.promoReady?note("공동구매 브랜드 메시지 채널 연결이 필요합니다."):"")+
+        '</section><section><h3>픽업 준비 알림톡</h3>'+
+        (!wallet.pickupReady?note("픽업 알림톡 템플릿 연결이 필요합니다."):readyOrders.length?
+          campaign("ready",field("준비 완료 주문",select("orderId",readyOrders.map(o=>[o.id,o.customer+" · "+o.id]))),"픽업 안내 대상 확인"):note("픽업 준비가 완료된 주문이 없습니다."))+
+        '</section></div>')+card("충전 내역",table(["신청일","충전 건수","처리 상태"],topups))+
+        card("발송 내역",table(["접수 시각","발송 내용","상태","건수"],batches))+
+        (wallet.uncertain.length ? card("대행사 접수 확인", wallet.uncertain.map(d=>form("talkReconcile",
+          hidden("storeId",sid)+hidden("batchId",d.batchId)+hidden("userId",d.userId)+
+          note(time(d.created)+" · "+d.name)+field("대행사 확인 결과",select("result",[["accepted","접수 확인"],["rejected","미접수 확인 · 발송권 복원"]]))+
+          field("대행사 접수·문의 번호",input("reference","","text",'required maxlength="120"')),"확인 결과 저장")).join("")) : "");
+    }).join("") || blank("등록된 가맹점이 없습니다.");
+  }
   function messageView() {
     const logs = messages
       .slice()
@@ -1300,7 +1369,9 @@ export async function renderOps(root, data, helpers) {
         text(count(c.used)) + "건",
         text(c.expires || "기한 없음"),
         status(c),
-        button("coupon", "수정", c.code),
+        '<div class="op-actions">' +
+          (c.storeId || !admin ? button("inviteLink", "할인가 링크 · QR", c.code, "primary") : "") +
+          button("coupon", "수정", c.code) + "</div>",
       ]);
     const joined = sum(
       list.filter((c) => c.kind === "invite"),
@@ -1339,7 +1410,67 @@ export async function renderOps(root, data, helpers) {
       )
     );
   }
+  const gallery = (assets, prefix) => `<div class="op-photo-library">${assets.map((path, index) => `<figure><img alt="${prefix} ${index + 1}" src="${text(path)}" loading="lazy"><figcaption>${prefix} ${index + 1}</figcaption></figure>`).join("")}</div>`;
+  const photoOptions = (assets, prefix) => assets.map((path, index) => [path, prefix + " " + (index + 1)]);
+
+  function mallView() {
+    const banners = data.ops.banners || [];
+    const managed = admin ? stores : stores.filter((store) => same(store.id, u.storeId));
+    return managed.map((store) => {
+      const m = (data.ops.malls || []).find((row) => same(row.storeId, store.id));
+      const path = "/?" + new URLSearchParams({ mall: store.id });
+      const links = m?.enabled
+        ? `<div class="op-row">${admin ? `<a class="op-btn" href="${text(path)}">공개 전단 보기</a>` : ""}${nav("promos", "쿠폰·추천 링크 관리")}</div>`
+        : "";
+      return card(store.name + " 콘브리오몰", note("본사 상품 중 이 점포에 배정된 오늘의 공구와 지난 공구가 자동으로 표시됩니다. 배너와 전단 테마를 선택하고 공개하면 주소를 공유할 수 있습니다.") +
+        form("mallSave",
+          hidden("storeId", store.id) +
+          field("몰 이름", input("title", m?.title || store.name + " 콘브리오몰", "text", 'required maxlength="60"')) +
+          field("전단 소개", input("description", m?.description || "우리 동네에서 만나는 오늘의 공동구매", "text", 'required maxlength="240"')) +
+          field("전단 테마", select("theme", [["market", "싱그러운 그린"], ["sunny", "햇살 옐로"], ["berry", "베리 핑크"]], m?.theme || "market")) +
+          field("전단 배너", select("banner", [["/media/hero.webp", "기본 배너"], ...photoOptions(banners, "배너")], m?.banner || "/media/hero.webp")) +
+          field("공개 상태", select("enabled", [["no", "비공개 초안"], ["yes", "공개"]], m?.enabled ? "yes" : "no")),
+          m ? "변경 저장" : "콘브리오몰 만들기",
+        ) + links, admin ? "" : mallShortcut(store.id));
+    }).join("") + card("전단 배너 이미지", gallery(banners, "배너"));
+  }
+  function siteView() {
+    const selected = data.appearance || {};
+    const fonts = data.ops.fonts || [];
+    const currentFont = fonts.find((font) => font.id === selected.font);
+    const fontControl = card("폰트 관리", form("siteAppearance",
+      hidden("scope", "font") +
+      field("앱 전체 글꼴", select("font", fonts.map((font) => [font.id, font.title]), selected.font), true) +
+      `<p class="op-font-sample" style="font-family:'${text(currentFont?.family || "Gowun Batang")}',serif">함께 담고,<br>동네에서 만나요.</p>`,
+      "앱 전체 글꼴 저장",
+    ));
+    const designs = (data.ops.buildingStyles || []).map(style => {
+      const path = "/media/building/" + (style.id === "classic" ? "" : style.id + "/");
+      return `<label class="op-building-choice"><span class="op-building-pair"><img src="${path}house.webp" alt="${text(style.name)} PC 전경" loading="lazy"><img src="${path}house-mobile.webp" alt="${text(style.name)} 모바일 전경" loading="lazy"></span><span><input type="radio" name="buildingStyle" required value="${text(style.id)}" ${style.id === selected.buildingStyle ? "checked" : ""}> <strong>${text(style.name)}</strong></span><small>${text(style.detail)}</small>${style.type ? `<small class="op-building-style-note">${text(style.type)}</small>` : ""}</label>`;
+    }).join("");
+    const designControl = card("콘브리오 빌딩 디자인", form("siteAppearance",
+      hidden("scope","building") + note("건물을 선택하면 PC·모바일 전경, 층별 장면과 사이트 색상이 함께 바뀝니다.") + `<div class="op-building-options">${designs}</div>`, "건물 디자인 적용"),
+      '<a class="op-btn" href="#entry">빌딩 메인 보기</a>');
+    const copy = [
+      ["entrance","사이트 슬로건",[["slogan","사이트 슬로건",90]],"사이트 설정 저장"],
+      ["franchise","가맹점 안내 문구",[["franchiseHeadline","가맹 안내 제목",95],["franchiseIntro","첫 장 소개 문구",270]],"가맹점 안내 저장"],
+      ["buyer","구매자 홈 문구",[["buyerHeadline","대표 제목",90],["buyerIntro","대표 소개 문구",200]],"구매자 홈 저장"],
+    ];
+    return designControl + fontControl + copy.map(([scope,title,fields,submit])=>card(title,form("siteAppearance",hidden("scope",scope) + fields.map(([key,label,max])=>field(label,input(key,selected[key],"text",`maxlength="${max}" placeholder="기본 문구 사용"`),true)).join(""),submit))).join("");
+  }
+  function shareSettings() {
+    const percentage = (rate) => rate == null ? "" : rate / 100;
+    const rateField = (rate, required) => field("점주 배분률 (%)", input("rate", percentage(rate), "number", `min="0" max="100" step="0.01" ${required ? "required" : 'placeholder="공통 배분률 사용"'}`));
+    const overrides = data.ops.shareRates || [];
+    return card("가맹점 수익 배분률", note("수령 완료한 주문의 실결제액에 적용합니다. 점포별 배분률이 공통값보다 우선합니다. 점포 배분률을 비워 저장하면 공통값으로 돌아갑니다.") +
+      form("shareRate", rateField(settings.shareRate ?? 0, true), "공통 배분률 저장") +
+      stores.map((store) => `<div class="op-record"><h3>${text(store.name)}</h3>${form("shareRate",
+        hidden("storeId", store.id) + rateField(overrides.find((row) => same(row.storeId, store.id))?.rate, false), "점포 배분률 저장",
+      )}</div>`).join(""));
+  }
   const panels = {
+    malls: mallView,
+    site: siteView,
     promos: promosView,
     leads: leadsView,
     home: drawHome,
@@ -1348,14 +1479,10 @@ export async function renderOps(root, data, helpers) {
     orders: ordersView,
     procurements: procurementView,
     settlements: settlementView,
-    broadcasts: () =>
-      card(
-        "본사 방송 편성",
-        broadcastList(true),
-        button("newShow", "방송 편성", "", "primary"),
-      ),
+    broadcasts: broadcastStudio,
     messages: messageView,
-    settings: settingsView,
+    talk: talkView,
+    settings: () => settingsView() + (admin ? shareSettings() : ""),
   };
   view.innerHTML = panels[current]();
   if (current === "members") drawMembers();
@@ -1370,8 +1497,6 @@ export async function renderOps(root, data, helpers) {
       : "";
   const isoKst = (local) =>
     local ? new Date(local + ":00+09:00").toISOString() : "";
-  const hidden = (name, value) =>
-    '<input type="hidden" name="' + name + '" value="' + text(value) + '">';
   const checks = (name, pairs, values) =>
     '<div class="op-actions">' +
     pairs
@@ -1400,8 +1525,8 @@ export async function renderOps(root, data, helpers) {
   async function finish(action, body, message) {
     await post(action, body);
     dlg.close();
-    helpers.toast(message);
     await helpers.refresh();
+    helpers.toast(message);
   }
   function memberDetail(id) {
     const m = find(members, id);
@@ -1632,6 +1757,14 @@ export async function renderOps(root, data, helpers) {
           p?.category,
         ),
       ) +
+      field(
+        "카테고리",
+        select(
+          "kind",
+          (data.kinds || ["기타"]).map((k) => [k, k]),
+          p?.kind || "과일",
+        ),
+      ) +
       optionFields +
       field("일반가 (원)", number("regular", p?.regular ?? 10000, 1)) +
       field("초대 회원가 (원)", number("member", p?.member ?? 9000, 1)) +
@@ -1748,6 +1881,9 @@ export async function renderOps(root, data, helpers) {
       ["수령 보상", won(s.handling)],
       ["추가 취급비", won(s.extra)],
       ["유입 보상", won(s.reward)],
+      ["배분률", (s.shareRate || 0) / 100 + "%"],
+      ["배분 기준 실결제액", won(s.shareBase)],
+      ["가맹점 수익 배분액", won(s.shareAmount)],
       ["조정 금액", won(s.adjustment)],
       ["정산액", won(s.total)],
       ["처리 상태", s.status === "paid" ? "지급 완료" : label(s.status)],
@@ -1790,6 +1926,8 @@ export async function renderOps(root, data, helpers) {
       ? field("점포명", input("name", s?.name)) +
         field("지역", input("region", s?.region || "파주 운정")) +
         field("주소", input("address", s?.address), true) +
+        field("위도 (선택)", input("latitude", s?.latitude ?? "", "number", 'min="-90" max="90" step="any"')) +
+        field("경도 (선택)", input("longitude", s?.longitude ?? "", "number", 'min="-180" max="180" step="any"')) +
         field(
           "운영 형태",
           select(
@@ -1814,24 +1952,37 @@ export async function renderOps(root, data, helpers) {
       ),
     );
   }
+  function broadcastStreamFields(b = {}) {
+    return field("송출 방식", select("provider", [["demo", "시연 영상"], ["ivs", "AWS IVS"]], b.provider || "demo")) +
+      field("AWS IVS 재생 URL", input("playbackUrl", b.playbackUrl || "", "url", 'maxlength="700" placeholder="https://…playback.live-video.net/….m3u8"'), true) +
+      field("다시보기 URL", input("vodUrl", b.vodUrl || "", "url", 'maxlength="700" placeholder="https://…/playlist.m3u8 또는 .mp4"'), true);
+  }
+  // 신청 마감이 지난 상품은 새 방송에 넣을 수 없다(서버 편성 규칙과 같음).
+  const closedSale = (p) => !!p.deadline && Date.parse(p.deadline) < Date.now();
   function broadcastForm() {
     let start = new Date(Date.now() + 3600000);
     while (
       shows.filter(
         (b) => fixedKst(b.start).slice(0, 10) === fixedKst(start).slice(0, 10),
-      ).length >= 2
+      ).length >= 1
     )
       start = new Date(start.valueOf() + 86400000);
     const offerInputs = products
       .map(
         (p, i) =>
-          '<div class="op-offer" data-offer="' +
+          '<div class="op-offer' + (closedSale(p) ? " is-closed" : "") + '" data-offer="' +
           text(p.id) +
+          '" data-pick-name="' +
+          text((p.name + " " + (p.unit || "") + " " + (p.supplier || "")).toLowerCase()) +
+          '" data-pick-kind="' +
+          text(p.kind || "기타") +
           '"><label class="op-check"><input name="productIds" type="checkbox" value="' +
           text(p.id) +
-          '">' +
-          text(p.name) +
-          "</label>" +
+          '"' + (closedSale(p) ? " disabled" : "") + '>' +
+          text(p.name) + (closedSale(p) ? ' <span class="op-badge">판매 마감</span>' : "") +
+          ' <small class="op-muted">' +
+          text((p.kind || "기타") + " · " + (p.unit || "") + " · 특가 " + won(p.live)) +
+          "</small></label>" +
           '<div class="op-fields" hidden>' +
           field(
             "회차 특가 (원 · 선택)",
@@ -1858,21 +2009,19 @@ export async function renderOps(root, data, helpers) {
       "본사 방송 편성",
       form(
         "broadcast",
-        field("방송 제목", input("title"), true) +
+        note("방송 제목은 방송일의 날짜·요일로 자동 입력됩니다 (예: 12월 5일 토요일). 라이브는 하루 한 방송, 상품 20~30개를 소개합니다.") +
           field(
             "시작 예정 (한국시간)",
             input("start", fixedKst(start), "datetime-local"),
           ) +
           field("썸네일 파일", input("image", "/media/live.webp")) +
-          '<fieldset class="op-options op-wide"><legend>방송 상품 · 회차 특가</legend>' +
+          broadcastStreamFields() +
+          '<fieldset class="op-options op-wide op-live-picker" data-live-picker><legend>방송 상품 · 회차 특가</legend>' +
+          pickerTools(data.kinds || []) +
+          '<div class="op-pick-list">' +
           offerInputs +
-          "</fieldset>" +
-          checkField(
-            "참여 점포",
-            "storeIds",
-            storeChoices,
-            storeChoices.map(([v]) => v),
-          ),
+          "</div></fieldset>" +
+          livePickerNote(),
         "방송 편성",
       ),
     );
@@ -1965,42 +2114,63 @@ export async function renderOps(root, data, helpers) {
     const url = new URL("/", location.origin);
     url.searchParams.set("store", sid);
     url.searchParams.set("source", c.source || "referral");
-    url.searchParams.set("invite", c.code);
-    url.hash = "home";
+    const published = (data.mallStores || []).includes(sid);
+    if (published) url.searchParams.set("mall", sid);
+    url.searchParams.set(c.kind === "discount" ? "coupon" : "invite", c.code);
+    if (!published) url.hash = "home";
     return url.href;
   }
   function inviteLink(code) {
     const c = (data.ops.coupons || []).find((x) => x.code === code);
     const sid = c.storeId || u.storeId || data.storeId;
     const href = inviteUrl(c, sid);
-    const message =
-      storeName(sid) +
-      " 회원 전용 공동구매에 초대합니다.\n아래 링크로 가입하면 회원 공구가로 장보고 " +
-      storeName(sid) +
-      "에서 찾아가실 수 있어요.\n초대 코드 " +
-      c.code +
-      "\n" +
-      href;
+    const published = (data.mallStores || []).includes(sid);
+    const discount = c.kind === "discount";
+    const message = discount
+      ? storeName(sid) +
+        " 공동구매 할인가 링크입니다.\n이 링크로 들어오면 회원 공구가로 장보고 " +
+        storeName(sid) +
+        "에서 찾아가실 수 있어요. 결제 때 쿠폰 " +
+        c.code +
+        "을 넣으면 " +
+        won(c.amount) +
+        " 더 할인됩니다(회원당 1회).\n" +
+        href
+      : storeName(sid) +
+        (published ? " 콘브리오몰에 초대합니다.\n할인 접속 링크로 열어 장보고 " : " 회원 전용 공동구매에 초대합니다.\n아래 링크로 가입하면 회원 공구가로 장보고 ") +
+        storeName(sid) +
+        "에서 찾아가실 수 있어요.\n초대 코드 " +
+        c.code +
+        "\n" +
+        href;
     open(
-      "폐쇄몰 추천 링크 · " + (c.label || c.code),
-      '<div class="op-fields">' +
-        field("추천 링크", '<input name="inviteUrl" readonly value="' + text(href) + '">', true) +
+      (discount ? "할인가 링크 · " : "폐쇄몰 추천 링크 · ") + (c.label || c.code),
+      note(
+        discount
+          ? "링크로 들어온 고객은 이 점포에서 할인가(회원 공구가)를 봅니다. 링크 없이 들어온 비회원·일반 회원은 정상가를 봅니다."
+          : "링크로 가입하거나 코드를 등록한 고객은 이 점포의 초대 회원으로 연결돼 할인가로 구매합니다.",
+      ) +
+        '<div class="op-fields">' +
+        field(discount ? "할인가 링크" : "추천 링크", '<input name="inviteUrl" readonly value="' + text(href) + '">', true) +
         field("안내문", '<textarea name="shareText" readonly>' + text(message) + "</textarea>", true) +
-        '</div><div class="op-share"><img width="150" height="150" alt="추천 링크 QR" src="/api/qr?' +
+        '</div><div class="op-share"><img width="150" height="150" alt="' +
+        (discount ? "할인가 링크 QR" : "추천 링크 QR") +
+        '" src="/api/qr?' +
         text(
           new URLSearchParams({
             store: sid,
             source: c.source || "referral",
             invite: c.code,
-            page: "shop",
+            page: published ? "mall" : "shop",
           }).toString(),
         ) +
         '"><div><strong>' +
         text(c.code) +
-        '</strong><p class="op-muted">가입 ' +
-        count(c.joined) +
-        "명 · " +
+        '</strong><p class="op-muted">' +
+        (discount ? "사용 " + count(c.used) + "건" : "가입 " + count(c.joined) + "명") +
+        " · " +
         (c.expires ? c.expires + "까지" : "기한 없음") +
+        (c.enabled ? "" : " · 사용 중지") +
         "</p>" +
         button("copyShare", "안내문 · 링크 복사") +
         "</div></div>",
@@ -2134,7 +2304,7 @@ export async function renderOps(root, data, helpers) {
         vod: [],
       }[b.state] || [];
     const content =
-      note("시연 방송 · 샘플 영상 사용") +
+      note(b.provider === "ivs" ? "IVS 채널과 연결한 OBS에서 송출을 시작하세요. 여기서는 시청 페이지와 판매 상태를 관리합니다." : "시연 방송 · 예시 영상 재생") +
       facts([
         ["방송 상태", label(b.state)],
         ["편성 시각", time(b.start)],
@@ -2157,6 +2327,13 @@ export async function renderOps(root, data, helpers) {
       b.title,
       content +
         table(["회차 상품", "특가", "판매 한도"], prices) +
+        '<details class="op-more"><summary>송출·다시보기 설정</summary>' +
+        form("broadcastStream", hidden("broadcastId", id) + broadcastStreamFields(b), "재생 주소 저장") + "</details>" +
+        (["scheduled", "rehearsal", "live", "paused"].includes(b.state) ?
+          '<section class="op-card op-feature-board" data-feature-board="' + text(id) + '"><header class="op-cardhead"><h2>상품 소개 진행</h2><span class="op-muted">누르는 즉시 시청 화면의 ‘지금 소개 중’ 상품이 바뀝니다.</span></header><ol class="op-feature-list">' +
+            (b.productIds || []).map((pid, n) => '<li><span class="op-feature-no">' + (n + 1) + '</span><span class="op-feature-name">' + text(productName(pid)) + '</span><button type="button" class="op-btn' + (same(b.featuredProduct, pid) ? ' primary' : '') + '" data-do="feature" data-id="' + text(id) + '" data-product="' + text(pid) + '" aria-pressed="' + same(b.featuredProduct, pid) + '">' + (same(b.featuredProduct, pid) ? '소개 중' : '지금 소개') + '</button></li>').join("") +
+            '</ol><button type="button" class="op-btn" data-do="feature" data-id="' + text(id) + '" data-product="">소개 해제</button></section>'
+          : "") +
         (next.length
           ? form(
               "broadcastState",
@@ -2176,17 +2353,41 @@ export async function renderOps(root, data, helpers) {
           ? button("liveMessage", "방송 시작 알림 작성", id)
           : "") +
         (["scheduled", "rehearsal"].includes(b.state)
-          ? '<details class="op-more"><summary>편성 정보 수정</summary>' +
+          ? button("deleteShow", "회차 삭제", id, "danger") +
+            '<details class="op-more"><summary>편성 정보 수정</summary>' +
             form(
               "broadcastEdit",
               hidden("broadcastId", id) +
-                field("방송 제목", input("title", b.title), true) +
+                note("방송 제목은 시작 예정일의 날짜·요일로 자동으로 바뀝니다.") +
                 field(
                   "시작 예정 (한국시간)",
                   input("start", fixedKst(b.start), "datetime-local"),
                 ) +
                 field("썸네일 파일", input("image", b.image)) +
-                checkField("참여 점포", "storeIds", storeChoices, b.storeIds),
+                '<fieldset class="op-options op-wide op-live-picker" data-live-picker><legend>방송 상품</legend>' +
+                pickerTools(data.kinds || []) +
+                '<div class="op-pick-list">' +
+                products
+                  .map(
+                    (p) =>
+                      '<div class="op-offer" data-pick-name="' +
+                      text((p.name + " " + (p.unit || "")).toLowerCase()) +
+                      '" data-pick-kind="' +
+                      text(p.kind || "기타") +
+                      '"><label class="op-check"><input name="productIds" type="checkbox" value="' +
+                      text(p.id) +
+                      '"' +
+                      ((b.productIds || []).some((x) => same(x, p.id)) ? " checked" : "") +
+                      (closedSale(p) && !(b.productIds || []).some((x) => same(x, p.id)) ? " disabled" : "") +
+                      ">" +
+                      text(p.name) + (closedSale(p) ? ' <span class="op-badge">판매 마감</span>' : "") +
+                      ' <small class="op-muted">' +
+                      text((p.kind || "기타") + " · " + (p.unit || "")) +
+                      "</small></label></div>",
+                  )
+                  .join("") +
+                "</div></fieldset>" +
+                livePickerNote(),
               "편성 수정 저장",
             ) +
             "</details>"
@@ -2437,7 +2638,7 @@ export async function renderOps(root, data, helpers) {
     scope
       .querySelector(".op-hamb")
       .setAttribute("aria-expanded", String(showing));
-    if (showing) side.querySelector("a")?.focus();
+    if (showing) side.querySelector(".op-side-close").focus();
     else scope.querySelector(".op-hamb").focus();
   }
   function error(target, msg) {
@@ -2455,6 +2656,29 @@ export async function renderOps(root, data, helpers) {
       const { do: action, id } = trigger.dataset;
       if (action === "close") return dlg.close();
       if (action === "drawer") return drawer();
+      if (action === "feature") {
+        // 셀러브릭스 라이브처럼 방송 중 ‘지금 소개’를 눌러 시청 화면의 소개 상품을 바로 바꾼다.
+        const productId = trigger.dataset.product || "";
+        trigger.disabled = true;
+        try {
+          await post("broadcastFeature", { broadcastId: id, productId });
+          const show = shows.find((s) => same(s.id, id));
+          if (show) show.featuredProduct = productId;
+          for (const b of dlg.querySelectorAll('[data-do="feature"][data-product]')) {
+            if (!b.dataset.product) continue;
+            const on = b.dataset.product === productId;
+            b.classList.toggle("primary", on);
+            b.setAttribute("aria-pressed", String(on));
+            b.textContent = on ? "소개 중" : "지금 소개";
+          }
+          helpers.toast(productId ? "소개 상품을 바꿨습니다." : "소개 상품을 해제했습니다.");
+        } catch (error) {
+          helpers.toast(error.message);
+        } finally {
+          trigger.disabled = false;
+        }
+        return;
+      }
       if (action === "logout") {
         trigger.disabled = true;
         try {
@@ -2538,6 +2762,14 @@ export async function renderOps(root, data, helpers) {
             return await copyShare();
           case "newShow":
             return broadcastForm();
+          case "deleteShow": {
+            if (!confirm("방송 전 회차를 삭제할까요? 편성 상품과 알림 신청도 함께 지워집니다.")) return;
+            trigger.disabled = true;
+            await post("broadcastDelete", { broadcastId: id });
+            dlg.close();
+            await helpers.refresh();
+            return helpers.toast("방송 회차를 삭제했습니다.");
+          }
           case "show":
             return broadcastDetail(id);
           case "compose":
@@ -2726,6 +2958,15 @@ export async function renderOps(root, data, helpers) {
         obj = Object.fromEntries(payload.entries()),
         action = frm.dataset.form;
       try {
+        if (action === "talkPreview") {
+          obj.key=requestKey();
+          const result=await post(action,obj);
+          const destination=obj.kind==="head" ? "본사 지점 선택 화면" : obj.kind==="branch" ? storeName(obj.storeId)+" 공동구매" : "주문·수령번호";
+          const confirmBody=Object.entries(obj).map(([key,value])=>hidden(key,value)).join("")+hidden("expected",result.eligible);
+          return open("발송 확인",facts([["연결 화면",destination],["수신 대상",count(result.eligible)+"명"],["연락처 제외·중복",count(result.excluded)+"명"],["잔여 발송권",count(result.balance)+"건"]])+
+            (result.eligible && result.balance>=result.eligible ? form("talkSend",confirmBody,data.demo?"시연 발송":"발송 접수") : note(result.eligible?"발송권을 충전해 주세요.":"발송할 대상이 없습니다.")));
+        }
+        if (action === "shareRate") obj.rate = obj.rate === "" ? null : Math.round(Number(obj.rate) * 100);
         for (const k of [
           "handling",
           "extra",
@@ -2739,13 +2980,14 @@ export async function renderOps(root, data, helpers) {
           "missing",
           "quantity",
           "amount",
+          "expected",
         ])
           if (k in obj) obj[k] = Number(obj[k]);
         for (const k of ["enabled", "invited", "disabled", "approved"])
           if (k in obj) obj[k] = obj[k] === "yes";
         for (const k of ["deadline", "start", "schedule"])
           if (obj[k]) obj[k] = isoKst(obj[k]);
-        if (["product", "broadcast"].includes(action)) {
+        if (action === "product") {
           obj.storeIds = payload.getAll("storeIds");
           obj.keepAllocations =
             action === "product" &&
@@ -2846,11 +3088,23 @@ export async function renderOps(root, data, helpers) {
           return loadChats(obj.broadcastId);
         }
         if (action === "broadcastEdit") {
-          obj.storeIds = payload.getAll("storeIds");
-          if (!obj.storeIds.length) throw Error("참여할 픽업점을 선택하세요.");
+          obj.productIds = payload.getAll("productIds");
+          if (!obj.productIds.length) throw Error("방송 상품을 선택하세요.");
         }
         if (action === "pickup") obj.code = String(obj.code).trim();
         const done = {
+          talkTopup:"충전 요청을 등록했습니다.",
+          talkApprove:"충전을 승인했습니다.",
+          talkSend:data.demo?"시연 발송을 완료했습니다.":"발송을 접수했습니다.",
+          mallSave: "콘브리오몰을 저장했습니다.",
+          shareRate: "가맹점 배분률을 저장했습니다.",
+          siteAppearance: {
+            building: "빌딩 디자인을 적용했습니다.",
+            entrance: "사이트 설정을 저장했습니다.",
+            franchise: "가맹점 안내를 저장했습니다.",
+            buyer: "구매자 홈을 저장했습니다.",
+            font: "앱 전체 글꼴을 바꿨습니다.",
+          }[obj.scope],
           product: "상품을 저장했습니다.",
           allocation: "점포 배정을 저장했습니다.",
           procure: "발주를 확정했습니다.",
@@ -2865,6 +3119,8 @@ export async function renderOps(root, data, helpers) {
           coupon: obj.kind === "invite" ? "추천 링크를 저장했습니다. ‘링크 · QR’에서 공유하세요." : "쿠폰을 저장했습니다.",
           leadUpdate: "가맹 상담 기록을 저장했습니다.",
           broadcastEdit: "방송 편성을 수정했습니다.",
+          broadcastStream: "방송 재생 주소를 저장했습니다.",
+          broadcastFeature: "소개 상품을 변경했습니다.",
           refund: "환불을 승인했습니다.",
         };
         await finish(action, obj, done[action] || "변경 사항을 반영했습니다.");
@@ -2879,6 +3135,11 @@ export async function renderOps(root, data, helpers) {
   scope.addEventListener(
     "input",
     (event) => {
+      if (event.target.matches('select[name="font"]')) {
+        const chosen = (data.ops.fonts || []).find((font) => font.id === event.target.value);
+        const sample = event.target.form.querySelector(".op-font-sample");
+        if (chosen && sample) sample.style.fontFamily = JSON.stringify(chosen.family);
+      }
       if (
         [
           "memberSearch",

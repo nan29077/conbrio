@@ -7,11 +7,16 @@ import { createReadStream, statSync, existsSync, readFileSync } from "node:fs";
 import { resolve, extname, sep } from "node:path";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import QRCode from "qrcode";
-import { rows, one, run, atomic, demo } from "./db.ts";
+import { rows, one, run, atomic, demo, type Row } from "./db.ts";
 import { action, authorize, getUser } from "./actions.ts";
 import { AppError, brand, state, ensure, orderList } from "./model.ts";
+import { mallAccess, publicMall, siteAppearance } from "./mall.ts";
+import { defaultFont, findFont } from "./fonts.ts";
 import { chatList, createLead } from "./community.ts";
+import { allowedStores, entryStore as enteredStore } from "./access.ts";
 import { drainScheduled } from "./messages.ts";
+import { deliverStoreTalk } from "./store-talk.ts";
+import { startSocial, completeSocial, socialReady, type Provider } from "./social.ts";
 
 const port = Number(process.env.PORT || 3096),
   host = process.env.HOST || "127.0.0.1";
@@ -19,6 +24,7 @@ const publicDir = resolve("public");
 const configuredOrigin = new URL(
   process.env.PUBLIC_BASE_URL || "http://localhost:" + port,
 ).origin;
+const isLocalPreview = demo && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(configuredOrigin).hostname);
 const mobileHost =
   demo && host === "127.0.0.1" ? process.env.CONBRIO_MOBILE_HOST : undefined;
 const mobileOrigin = mobileHost
@@ -55,6 +61,8 @@ const sources = new Set([
   "push",
   "share",
 ]);
+/** 고객이 들어온 가맹점(src/access.ts). 운영 계정은 null, 들어온 가맹점이 없으면 빈 문자열. */
+const entryStore = enteredStore;
 const cookie = (k: string, v: string, age = 2592000) =>
   k +
   "=" +
@@ -88,10 +96,24 @@ async function body(req: IncomingMessage) {
     throw new AppError(400, "JSON 입력을 확인해 주세요.");
   }
 }
+function previewOrigin(req: IncomingMessage) {
+  const forwardedHost = req.headers.host;
+  const ray = req.headers["cf-ray"];
+  if (
+    isLocalPreview &&
+    ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress || "") &&
+    typeof forwardedHost === "string" &&
+    /^[a-z0-9][a-z0-9-]{0,62}\.trycloudflare\.com$/i.test(forwardedHost) &&
+    req.headers["x-forwarded-proto"] === "https" &&
+    typeof ray === "string" && /^[a-f0-9]+(?:-[a-z]+)?$/i.test(ray)
+  ) return "https://" + forwardedHost.toLowerCase();
+  return configuredOrigin;
+}
 async function handle(req: IncomingMessage, res: ServerResponse) {
   try {
     const mobile = !!mobileHost && req.socket.localAddress === mobileHost;
     const origin = mobile ? mobileOrigin! : configuredOrigin;
+    const shareOrigin = mobile ? origin : previewOrigin(req);
     const url = new URL(req.url || "/", origin),
       path = url.pathname,
       query = url.searchParams;
@@ -189,11 +211,33 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return;
     }
     const user = getUser(cookies.sid || "");
+    const authRoute = /^\/auth\/(kakao|naver)\/(start|callback)$/.exec(path);
+    if (authRoute && req.method==="GET") {
+      const provider=authRoute[1] as Provider;
+      const callback=configuredOrigin+"/auth/"+provider+"/callback";
+      const key="oauth_"+provider;
+      // Provider registration and the browser-bound state cookie must share an origin.
+      if(req.headers.host !== new URL(configuredOrigin).host || !socialReady(provider)){
+        res.writeHead(303,{Location:"/#login/connection","Cache-Control":"no-store"});res.end();return;
+      }
+      if(authRoute[2]==="start"){
+        const start=startSocial(provider,callback);
+        res.writeHead(303,{Location:start.url,"Set-Cookie":cookie(key,start.state,600),"Cache-Control":"no-store"});
+      } else {
+        try {
+          const result=await completeSocial(provider,callback,query,cookies[key] || "",cookies.sid || "",cookies.entry || cookies.refStore || "");
+          res.writeHead(303,{Location:"/#auth-complete","Set-Cookie":[cookie(key,"",0),cookie("sid",result.token)],"Referrer-Policy":"no-referrer","Cache-Control":"no-store"});
+        } catch {
+          res.writeHead(303,{Location:"/#login/retry","Set-Cookie":cookie(key,"",0),"Referrer-Policy":"no-referrer","Cache-Control":"no-store"});
+        }
+      }
+      res.end();return;
+    }
     if (path === "/api/action" && req.method === "POST") {
       if (req.headers.origin) {
         const from = new URL(req.headers.origin);
         ensure(
-          from.origin === origin ||
+          from.origin === origin || from.origin === shareOrigin ||
             (demo &&
               ["127.0.0.1", "localhost"].includes(from.hostname) &&
               from.port === String(port)),
@@ -207,12 +251,22 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         415,
       );
       const b = await body(req);
+      if (b.action === "choosePickup") {
+        ensure(user?.role==="customer","구매 회원 로그인이 필요합니다.",401);
+        ensure(user.address || !one("SELECT 1 FROM socialIdentities WHERE userId=?",user.id),"먼저 구매자 프로필을 저장해 주세요.");
+        ensure(typeof b.storeId==="string" && one("SELECT id FROM stores WHERE id=?",b.storeId),"가맹점을 확인해 주세요.");
+        // 가맹점 링크·QR·초대 코드로 들어온 점포만 고를 수 있다.
+        ensure(allowedStores(user,cookies).includes(b.storeId),"가맹점에서 받은 링크나 QR, 초대 코드로 들어온 점포만 선택할 수 있어요.",403);
+        run("UPDATE users SET favoriteStore=?,preferredPickup=?,needsPickup=0 WHERE id=?",b.storeId,b.storeId,user.id);
+        res.setHeader("Set-Cookie",cookie("entry",b.storeId,7776000));
+        reply(res,200,{ok:true});return;
+      }
       if (["login", "signin", "signup", "logout"].includes(b.action)) {
         const session = atomic(() =>
           authorize(
             b,
             cookies.sid || "",
-            cookies.refStore || query.get("store") || "",
+            cookies.entry || cookies.refStore || "",
             cookies.source || "direct",
           ),
         );
@@ -228,6 +282,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         reply(res, 200, { ok: true, ...atomic(() => createLead(undefined, b)) });
         return;
       }
+      if (user?.role === "customer") {
+        b.entryStore = entryStore(user, cookies);
+        b.offerCode = cookies.offer || "";
+      }
       const result = atomic(() => action(user, b));
       reply(res, 200, { ok: true, ...result });
       return;
@@ -238,11 +296,15 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       405,
     );
     if (path === "/api/state") {
-      const data = state(user, query.get("store"));
-      reply(res, 200, data);
+      const data = state(user, query.get("store"), query.get("mall") || undefined,
+        query.get("coupon") || query.get("invite") || query.get("ref") || undefined,
+        query.get("preview") === "1", entryStore(user, cookies), cookies.offer || "");
+      const entryStores = user && ["admin","owner"].includes(user.role) ? [] : allowedStores(user, cookies);
+      reply(res, 200, {...data,entryStores,socialLogin:{kakao:socialReady("kakao"),naver:socialReady("naver")}});
       return;
     }
     if (path === "/api/chat") {
+      ensure(entryStore(user, cookies) !== "", "가맹점에서 받은 링크나 QR로 들어와 주세요.", 403);
       reply(
         res,
         200,
@@ -250,6 +312,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
           user,
           query.get("broadcast") || "",
           Math.max(0, Number(query.get("after")) || 0),
+          cookies.visitor || cookies.sid || req.socket.remoteAddress || "",
         ),
       );
       return;
@@ -346,6 +409,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
             "handling",
             "extra",
             "reward",
+            "shareRate",
+            "shareBase",
+            "shareAmount",
             "adjustment",
             "total",
             "status",
@@ -389,8 +455,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
           one("SELECT id FROM stores WHERE id=?", sid),
           "점포를 선택해 주세요.",
         );
-        const u = new URL(origin);
+        const u = new URL(shareOrigin);
         u.searchParams.set("store", sid);
+        const mall = query.get("page") === "mall";
+        if (mall) {
+          ensure(publicMall(sid), "공개된 콘브리오몰이 없습니다.", 404);
+          u.searchParams.set("mall", sid);
+        }
         u.searchParams.set(
           "source",
           sources.has(query.get("source") || "")
@@ -398,16 +469,14 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
             : "storeqr",
         );
         const invite = (query.get("invite") || "").toUpperCase();
-        if (
-          invite &&
-          one(
-            "SELECT code FROM coupons WHERE code=? AND kind='invite' AND enabled=1 AND storeId IN ('',?)",
+        // 쿠폰·추천 링크 QR: 이 점포에서 유효한 코드만 싣는다. 할인 쿠폰은 coupon, 그 밖은 invite.
+        if (invite && mallAccess(sid, invite))
+          u.searchParams.set(
+            one("SELECT kind FROM coupons WHERE code=?", invite)?.kind === "discount"
+              ? "coupon"
+              : "invite",
             invite,
-            sid,
-          )
-        )
-          u.searchParams.set("invite", invite);
-        else if (demo) u.searchParams.set("invite", "UNJEONG");
+          );
         const page = query.get("page") || "shop";
         const [kind, entity] = page.split("/");
         if (
@@ -435,7 +504,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return;
     }
     if (path === "/") {
-      const sid = query.get("store") || "",
+      const sid = query.get("mall") || query.get("store") || "",
         shop = one("SELECT * FROM stores WHERE id=?", sid);
       if (demo && req.method === "GET") {
         const visitor = cookies.visitor || randomUUID(),
@@ -454,8 +523,19 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         );
         res.setHeader("Set-Cookie", attrs);
       }
-      const share = new URL(origin);
-      for (const k of ["store", "source", "invite", "broadcast", "product"])
+      if (shop && req.method === "GET") {
+        // 가맹점 링크·QR로 들어온 기록: 이 가맹점의 폐쇄몰·라이브를 보고 구매할 수 있다.
+        const prev = res.getHeader("Set-Cookie");
+        // 쿠폰·추천 링크로 들어오면 그 점포에서 할인가를 볼 수 있다. 코드는 사용할 때마다 다시 검증한다.
+        const offer = (query.get("coupon") || query.get("invite") || query.get("ref") || "").trim().toUpperCase();
+        res.setHeader("Set-Cookie", [
+          ...(Array.isArray(prev) ? prev : prev ? [String(prev)] : []),
+          cookie("entry", String(shop.id), 7776000),
+          ...(offer && mallAccess(String(shop.id), offer) ? [cookie("offer", offer)] : []),
+        ]);
+      }
+      const share = new URL(shareOrigin);
+      for (const k of ["store", "mall", "source", "broadcast", "product", "catalog"])
         if (query.get(k))
           share.searchParams.set(k, query.get(k)!.slice(0, 100));
       const entity = query.get("product")
@@ -469,23 +549,28 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
               query.get("broadcast"),
             )
           : null;
+      const appearance = siteAppearance();
       const title =
         brand.name +
         " · " +
         (entity?.title ||
-          (shop ? shop.name + " 오늘의 공동구매" : brand.slogan));
+          (shop ? shop.name + " 오늘의 공동구매" : appearance.slogan || brand.slogan));
       const desc =
         "본사 라이브와 제철 공동구매를 한곳에서. " +
         (shop ? shop.name : "우리 동네 픽업점") +
         "에서 편하게 찾아가세요.";
+      const font = findFont(appearance.font) || defaultFont;
       const html = readFileSync(resolve(publicDir, "index.html"), "utf8")
         .replaceAll("{{title}}", esc(title))
         .replaceAll("{{description}}", esc(desc))
-        .replaceAll("{{origin}}", esc(origin))
+        .replaceAll("{{origin}}", esc(shareOrigin))
         .replaceAll("{{url}}", esc(share.href))
         .replaceAll("{{brand}}", esc(brand.name))
         .replaceAll("{{color}}", brand.color)
-        .replaceAll("{{slogan}}", esc(brand.slogan))
+        .replaceAll("{{slogan}}", esc(appearance.slogan || brand.slogan))
+        .replaceAll("{{font}}", font.id)
+        .replaceAll("{{buildingStyle}}", appearance.buildingStyle)
+        .replaceAll("{{fontFile}}", font.file)
         .replaceAll("{{logo}}", esc(brand.logo));
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
@@ -562,3 +647,13 @@ if (demo)
       console.error("예약 처리 실패", e);
     }
   }, 15000).unref();
+else {
+  let working=false;
+  setInterval(async ()=>{
+    if (working) return;
+    working=true;
+    try { await deliverStoreTalk(); }
+    catch { console.error("매장 메시지 큐 처리 실패"); }
+    finally { working=false; }
+  },1000).unref();
+}

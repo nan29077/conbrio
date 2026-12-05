@@ -1,0 +1,134 @@
+@font-face {
+  font-family: "Gowun Batang";
+  src: url("/fonts/gowunbatang-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Gowun Batang";
+  src: url("/fonts/gowunbatang-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Nanum Myeongjo";
+  src: url("/fonts/nanummyeongjo-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Nanum Myeongjo";
+  src: url("/fonts/nanummyeongjo-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Serif KR";
+  src: url("/fonts/notoserifkr-variable.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Hahmlet";
+  src: url("/fonts/hahmlet-variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans KR";
+  src: url("/fonts/notosanskr-variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Nanum Gothic";
+  src: url("/fonts/nanumgothic-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Nanum Gothic";
+  src: url("/fonts/nanumgothic-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans KR";
+  src: url("/fonts/ibmplexsanskr-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans KR";
+  src: url("/fonts/ibmplexsanskr-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Gowun Dodum";
+  src: url("/fonts/gowundodum-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Hi Melody";
+  src: url("/fonts/himelody-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root[data-app-font="gowunbatang"] {
+  --chosen-font: "Gowun Batang";
+}
+:root[data-app-font="nanummyeongjo"] {
+  --chosen-font: "Nanum Myeongjo";
+}
+:root[data-app-font="notoserifkr"] {
+  --chosen-font: "Noto Serif KR";
+}
+:root[data-app-font="hahmlet"] {
+  --chosen-font: "Hahmlet";
+}
+:root[data-app-font="pretendard"] {
+  --chosen-font: "Pretendard";
+}
+:root[data-app-font="notosanskr"] {
+  --chosen-font: "Noto Sans KR";
+}
+:root[data-app-font="nanumgothic"] {
+  --chosen-font: "Nanum Gothic";
+}
+:root[data-app-font="ibmplexsanskr"] {
+  --chosen-font: "IBM Plex Sans KR";
+}
+:root[data-app-font="gowundodum"] {
+  --chosen-font: "Gowun Dodum";
+}
+:root[data-app-font="himelody"] {
+  --chosen-font: "Hi Melody";
+}

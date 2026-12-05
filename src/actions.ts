@@ -16,12 +16,18 @@ import {
   day,
   now,
   notice,
+  productKinds,
+  guessKind,
   type Row,
 } from "./db.ts";
-import { ensure, str, integer, dateValue, datetime, scoped } from "./model.ts";
+import { ensure, str, integer, dateValue, datetime, scoped, liveTitle, ALL_STORES } from "./model.ts";
 import { buy, procure, receive, fulfill, refund } from "./commerce.ts";
 import { campaign, retry } from "./messages.ts";
+import { storeTalk } from "./store-talk.ts";
 import { communityAction } from "./community.ts";
+import { checkBroadcast } from "./access.ts";
+import { saveMall, saveAppearance, saveShare } from "./mall.ts";
+import { streamSettings } from "./stream.ts";
 
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 /** 유효한 초대 코드이면 코드 정보를, 아니면 false를 돌려준다. */
@@ -38,7 +44,8 @@ function invitation(code: unknown) {
     "SELECT referral AS code,favoriteStore AS storeId FROM users WHERE referral=? AND disabled=0",
     value,
   );
-  return member ? { code: member.code, storeId: "" } : false;
+  // 회원 추천 코드는 추천한 회원의 단골 점포에서만 유효하다.
+  return member ? { code: member.code, storeId: member.storeId || "" } : false;
 }
 function recordInvite(code: Row, uid: string) {
   run(
@@ -52,7 +59,7 @@ function recordInvite(code: Row, uid: string) {
 export function getUser(token: string) {
   if (!token) return;
   return one(
-    "SELECT u.* FROM users u JOIN sessions s ON s.userId=u.id WHERE s.token=? AND expires>? AND disabled=0",
+    "SELECT u.*, c.username FROM users u JOIN sessions s ON s.userId=u.id LEFT JOIN credentials c ON c.userId=u.id WHERE s.token=? AND s.expires>? AND u.disabled=0",
     sha(token),
     Date.now(),
   );
@@ -67,7 +74,7 @@ export function authorize(
     run("DELETE FROM sessions WHERE token=?", sha(oldToken));
     return { token: "", userId: "" };
   }
-  ensure(demo, "시연 로그인은 로컬 시연 환경에서 이용할 수 있습니다.", 403);
+  ensure(demo || b.action==="signin", "시연 로그인은 로컬 시연 환경에서 이용할 수 있습니다.", 403);
   let uid: string;
   if (b.action === "signin" || b.action === "signup") {
     const username = str(b.username, 32).toLowerCase();
@@ -103,12 +110,13 @@ export function authorize(
       const code = b.code?.trim();
       const invited = code ? invitation(code) : false;
       ensure(!code || invited, "유효한 초대 코드를 확인해 주세요.");
-      const sid =
-        (invited && invited.storeId) || b.storeId || visitorStore || "unjeong";
-      ensure(
-        one("SELECT id FROM stores WHERE id=?", sid),
-        "픽업점을 확인해 주세요.",
-      );
+      // 가입 점포는 초대 코드의 점포나 가맹점 링크·QR로 들어온 점포만 인정한다.
+      // 어느 쪽도 없으면 점포 없이 가입하고, 가맹점 링크·초대 코드로 들어올 때까지 상품은 열리지 않는다.
+      const linked =
+        visitorStore && one("SELECT id FROM stores WHERE id=?", visitorStore)
+          ? visitorStore
+          : "";
+      const sid = (invited && invited.storeId) || linked;
       uid = addUser(
         str(b.name, 35),
         "customer",
@@ -116,12 +124,9 @@ export function authorize(
         !!code,
         source || "direct",
       );
-      run(
-        "UPDATE users SET refStore=? WHERE id=?",
-        (invited && invited.storeId) || visitorStore || sid,
-        uid,
-      );
+      run("UPDATE users SET refStore=? WHERE id=?", sid, uid);
       if (invited) recordInvite(invited, uid);
+      run("UPDATE users SET needsPickup=1 WHERE id=?", uid);
       const salt = randomBytes(16).toString("hex");
       insert("credentials", {
         username,
@@ -137,6 +142,9 @@ export function authorize(
     );
     uid = "demo-" + b.role;
   }
+  return issueSession(uid, oldToken);
+}
+export function issueSession(uid: string, oldToken: string) {
   ensure(
     one("SELECT id FROM users WHERE id=? AND disabled=0", uid),
     "중지된 계정입니다.",
@@ -168,8 +176,8 @@ function product(user: Row, b: Row) {
     member = integer(b.member, 1),
     live = integer(b.live, 1);
   ensure(
-    live < member && member <= regular,
-    "라이브 특가 < 회원가 ≤ 일반가로 설정해 주세요.",
+    live < member && member < regular,
+    "라이브 특가 < 콘브리오몰 할인가 < 정가로 설정해 주세요.",
   );
   const deadline = datetime(b.deadline),
     image = b.image || "/media/product-1.webp";
@@ -244,6 +252,9 @@ function product(user: Row, b: Row) {
       demo,
     });
   }
+  const kind = b.kind ? str(b.kind, 20) : guessKind(str(b.name));
+  ensure(productKinds.includes(kind), "상품 카테고리를 확인해 주세요.");
+  run("UPDATE products SET kind=? WHERE id=?", kind, pid);
   run(
     "UPDATE products SET family=?,optionName=?,unitCost=?,comparison=?,saleStart=? WHERE id=?",
     family,
@@ -329,7 +340,7 @@ function storeUpdate(user: Row, b: Row) {
   const take = (k: string, admin = false) =>
     str((admin && user.role !== "admin" ? s?.[k] : b[k]) || s?.[k], 140);
   run(
-    `INSERT INTO stores VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,region=excluded.region,address=excluded.address,hours=excluded.hours,type=excluded.type,phone=excluded.phone`,
+    `INSERT INTO stores(id,name,region,address,hours,type,phone) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,region=excluded.region,address=excluded.address,hours=excluded.hours,type=excluded.type,phone=excluded.phone`,
     sid,
     take("name", true),
     take("region", true),
@@ -338,10 +349,41 @@ function storeUpdate(user: Row, b: Row) {
     take("type", true),
     take("phone"),
   );
+  if (user.role === "admin" && (Object.hasOwn(b,"latitude") || Object.hasOwn(b,"longitude"))) {
+    const coord = (value: unknown, max: number) => {
+      if (value === "" || value == null) return null;
+      const n = Number(value);
+      ensure(Number.isFinite(n) && Math.abs(n) <= max, "매장 좌표를 확인해 주세요.");
+      return n;
+    };
+    const lat=coord(b.latitude,90), lon=coord(b.longitude,180);
+    ensure((lat===null)===(lon===null),"위도와 경도를 함께 입력해 주세요.");
+    run("UPDATE stores SET latitude=?,longitude=? WHERE id=?",lat,lon,sid);
+  }
   return { id: sid };
+}
+function savePreferences(user: Row, values: Row) {
+  for (const k of ["marketing","kakao","push","device"]) {
+    if (typeof values[k] !== "boolean" || Number(user[k])===+values[k]) continue;
+    run("UPDATE users SET "+k+"=? WHERE id=?",+values[k],user.id);
+    insert("consentHistory",{userId:user.id,channel:k,enabled:+values[k],created:now()});
+  }
+  return {};
 }
 export function action(user: Row | undefined, b: Row): any {
   ensure(user, "로그인이 필요합니다.", 401);
+  if (["talkTopup","talkApprove","talkPreview","talkSend","talkReconcile"].includes(b.action)) return storeTalk(user,b);
+  if (b.action==="preferences") return savePreferences(user,b);
+  if (b.action==="mallSave") return saveMall(user,b);
+  if (b.action === "buyerProfile") {
+    ensure(user.role === "customer","구매 회원 전용입니다.",403);
+    const phone=str(b.phone,20).replace(/[\s-]/g,"");
+    ensure(/^01[016789]\d{7,8}$/.test(phone),"휴대전화 번호를 확인해 주세요.");
+    const name=str(b.name,35), address=str(b.address,180);
+    ensure(typeof b.kakao === "boolean","수신 동의 여부를 확인해 주세요.");
+    run("UPDATE users SET name=?,phone=?,address=? WHERE id=?",name,phone,address,user.id);
+    return savePreferences(user,{kakao:b.kakao,...(b.kakao?{marketing:true}:{})});
+  }
   ensure(demo, "운영 연동 설정이 필요합니다.", 503);
   const uid = user.id;
   const shared = communityAction(user, b);
@@ -354,7 +396,9 @@ export function action(user: Row | undefined, b: Row): any {
       recordInvite(code, uid);
       if (code.storeId && !user.favoriteStore)
         run("UPDATE users SET favoriteStore=? WHERE id=?", code.storeId, uid);
-      return {};
+      if (code.storeId && !user.refStore)
+        run("UPDATE users SET refStore=?,storeId=? WHERE id=?", code.storeId, code.storeId, uid);
+      return { storeId: code.storeId || "" };
     }
     case "favorite":
       ensure(
@@ -392,18 +436,6 @@ export function action(user: Row | undefined, b: Row): any {
         "/media/avatar-" + (b.provider === "kakao" ? 12 : 24) + ".webp",
         uid,
       );
-      return {};
-    case "preferences":
-      for (const k of ["marketing", "kakao", "push", "device"])
-        if (typeof b[k] === "boolean" && Number(user[k]) !== +b[k]) {
-          run("UPDATE users SET " + k + "=? WHERE id=?", +b[k], uid);
-          insert("consentHistory", {
-            userId: uid,
-            channel: k,
-            enabled: +b[k],
-            created: new Date().toISOString(),
-          });
-        }
       return {};
     case "subscribe": {
       ensure(
@@ -586,6 +618,10 @@ export function action(user: Row | undefined, b: Row): any {
   }
   ensure(user.role === "admin", "본사 전용 기능입니다.", 403);
   switch (b.action) {
+    case "siteAppearance":
+      return saveAppearance(b);
+    case "shareRate":
+      return saveShare(b);
     case "supplier":
       run(
         "INSERT INTO suppliers VALUES(?,?) ON CONFLICT(name) DO UPDATE SET contact=excluded.contact",
@@ -655,34 +691,11 @@ export function action(user: Row | undefined, b: Row): any {
       return {};
     }
     case "broadcast": {
-      const { storeIds, productIds } = b,
+      // 본사 방송은 모든 가맹점 콘브리오몰에 송출하므로 참여 점포를 따로 받지 않는다.
+      const { productIds } = b,
         start = datetime(b.start);
-      ensure(
-        Array.isArray(storeIds) &&
-          storeIds.length &&
-          storeIds.every((s) =>
-            one("SELECT id FROM stores WHERE id=?", str(s)),
-          ),
-        "참여 점포를 선택해 주세요.",
-      );
-      ensure(
-        Array.isArray(productIds) &&
-          productIds.length &&
-          productIds.every((p) =>
-            one("SELECT id FROM products WHERE id=?", str(p)),
-          ),
-        "방송 상품을 선택해 주세요.",
-      );
-      const startDay = new Date(Date.parse(start) + 9 * 3600000)
-        .toISOString()
-        .slice(0, 10);
-      const count = rows("SELECT start FROM broadcasts").filter(
-        (x) =>
-          new Date(Date.parse(x.start) + 9 * 3600000)
-            .toISOString()
-            .slice(0, 10) === startDay,
-      ).length;
-      ensure(count < 2, "하루 최대 두 회차를 편성할 수 있습니다.", 409);
+      // 하루 한 방송, 상품 20~30개, 지난 시각·판매 기간 밖 상품 금지(src/access.ts).
+      checkBroadcast(productIds, start);
       const image = b.image || "/media/live.webp";
       ensure(
         /^\/media\/[a-zA-Z0-9_.-]+$/.test(image),
@@ -691,13 +704,15 @@ export function action(user: Row | undefined, b: Row): any {
       const bid = id("broadcast");
       insert("broadcasts", {
         id: bid,
-        title: str(b.title),
+        // 라이브 제목은 방송일의 날짜와 요일로 정한다(예: 12월 5일 토요일).
+        title: liveTitle(start),
         state: "scheduled",
         start,
         productIds: JSON.stringify(productIds),
-        storeIds: JSON.stringify(storeIds),
+        storeIds: ALL_STORES,
         image,
         video: "/media/sample.mp4",
+        ...streamSettings(b),
       });
       for (const offer of b.offers || []) {
         ensure(
@@ -716,12 +731,34 @@ export function action(user: Row | undefined, b: Row): any {
       }
       return { id: bid };
     }
+    case "broadcastStream": {
+      const show = one("SELECT * FROM broadcasts WHERE id=?", str(b.broadcastId));
+      ensure(show, "방송 회차가 없습니다.", 404);
+      const stream = streamSettings(b);
+      ensure(show.state !== "vod" || stream.provider !== "ivs" || stream.vodUrl,
+        "공개된 다시보기 주소를 입력해 주세요.");
+      run("UPDATE broadcasts SET provider=?,playbackUrl=?,vodUrl=? WHERE id=?",
+        stream.provider, stream.playbackUrl, stream.vodUrl, show.id);
+      return {};
+    }
+    case "broadcastFeature": {
+      const show = one("SELECT * FROM broadcasts WHERE id=?", str(b.broadcastId));
+      ensure(show, "방송 회차가 없습니다.", 404);
+      ensure(["scheduled", "rehearsal", "live", "paused"].includes(show.state),
+        "편성 중이거나 진행 중인 방송에서 소개 상품을 바꿀 수 있습니다.", 409);
+      const productId = b.productId ? str(b.productId) : "";
+      ensure(!productId || JSON.parse(show.productIds).includes(productId), "회차에 편성된 상품을 선택해 주세요.");
+      run("UPDATE broadcasts SET featuredProduct=? WHERE id=?", productId, show.id);
+      return {};
+    }
     case "broadcastState": {
       const show = one(
         "SELECT * FROM broadcasts WHERE id=?",
         str(b.broadcastId),
       );
       ensure(show, "방송 회차가 없습니다.");
+      ensure(b.state !== "vod" || show.provider !== "ivs" || show.vodUrl,
+        "AWS 방송을 다시보기로 공개하려면 먼저 다시보기 주소를 저장해 주세요.", 409);
       const transitions: Record<string, string[]> = {
         scheduled: ["rehearsal", "live", "ended"],
         rehearsal: ["scheduled", "live", "ended"],

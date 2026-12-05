@@ -1,6 +1,141 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./fixture.mjs";
+import { get } from "node:http";
+
+test("Cloudflare 미리보기의 공유 이미지와 페이지 주소가 같은 공개 HTTPS 주소를 사용한다", async (t) => {
+  const f = await fixture({ PUBLIC_BASE_URL: "" });
+  t.after(f.close);
+  const hostname = "market-share-preview.trycloudflare.com";
+  const fetchHtml = (headers) => new Promise((resolve, reject) => {
+    get(f.base, { headers }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => { body += chunk; });
+      res.on("end", () => resolve(body));
+    }).on("error", reject);
+  });
+  const header = { host: hostname, "x-forwarded-proto": "https", "cf-ray": "a6517f449a2a0c91-ICN" };
+  const html = await fetchHtml(header);
+  assert(html.includes(`content="https://${hostname}/media/share.jpg"`));
+  assert(html.includes(`property="og:url" content="https://${hostname}/"`));
+  assert(!(await fetchHtml({ ...header, host: hostname + ".example" })).includes(hostname));
+  assert(!(await fetchHtml({ ...header, "cf-ray": "" })).includes(hostname));
+  const image = await fetch(f.base + "/media/share.jpg", { method: "HEAD" });
+  assert.equal(image.status, 200);
+  assert.equal(image.headers.get("content-type"), "image/jpeg");
+});
+
+test("본사 스트리밍 설정, 소개 상품 지정과 VOD 공개 조건", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const admin = f.client(), owner = f.client(), guest = f.client();
+  await admin.act("login", { role: "admin" });
+  await owner.act("login", { role: "owner" });
+  const playbackUrl = "https://abcd.ap-northeast-2.playback.live-video.net/api/video/v1/channel.test.m3u8";
+  const stream = { broadcastId: "today", provider: "ivs", playbackUrl };
+  await owner.act("broadcastStream", stream, 403);
+  await admin.act("broadcastStream", { ...stream, playbackUrl: "https://playback.live-video.net.evil.example/demo.m3u8" }, 400);
+  await admin.act("broadcastStream", { ...stream, playbackUrl: playbackUrl + "?token=private" }, 400);
+  await admin.act("broadcastStream", stream);
+  await admin.act("broadcastFeature", { broadcastId: "today", productId: "2" }, 400);
+  await admin.act("broadcastFeature", { broadcastId: "today", productId: "1" });
+  await admin.act("broadcastState", { broadcastId: "today", state: "live" });
+  const getShow = async () => (await guest.state()).broadcasts.find((b) => b.id === "today");
+  assert.equal((await getShow()).playbackUrl, playbackUrl);
+  assert.equal((await getShow()).featuredProduct, "1");
+  await admin.act("broadcastState", { broadcastId: "today", state: "ended" });
+  await admin.act("broadcastState", { broadcastId: "today", state: "vod" }, 409);
+  const vodUrl = "https://example.cloudfront.net/archive/playlist.m3u8";
+  await admin.act("broadcastStream", { ...stream, vodUrl });
+  await admin.act("broadcastState", { broadcastId: "today", state: "vod" });
+  assert.equal((await getShow()).vodUrl, vodUrl);
+});
+
+test("점포별 콘브리오몰 공개, 가격 계층, 권한과 이미지 설정", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const [admin, owner, buyer, guest] = Array.from({ length: 4 }, () => f.client());
+  await admin.act("login", { role: "admin" });
+  await owner.act("login", { role: "owner" });
+  await buyer.act("login", { role: "customer" });
+  await buyer.act("invite", { code: "UNJEONG" });
+  const stateFor = async (client, mall = "unjeong", code = "") =>
+    (await client.get("/api/state?" + new URLSearchParams({ mall, coupon: code }))).json();
+  const draftFor = async (client, mall = "unjeong") =>
+    (await client.get("/api/state?" + new URLSearchParams({ mall, preview: "1" }))).json();
+  const mall = { storeId: "unjeong", title: "산내점 주간 전단", description: "동네에서 찾는 제철 한 바구니", theme: "sunny", banner: "/media/hero.webp" };
+  await owner.act("mallSave", { ...mall, storeId: "garam", enabled: true }, 403);
+  await buyer.act("mallSave", { ...mall, enabled: true }, 403);
+  assert.equal((await draftFor(owner)).mall.preview, true);
+  await owner.act("mallSave", { ...mall, enabled: false });
+  assert.equal((await stateFor(guest)).mall, null);
+  assert.equal((await draftFor(owner)).mall.title, mall.title);
+  assert.equal((await draftFor(buyer)).mall, null);
+  assert.equal((await draftFor(guest)).mall, null);
+  assert.equal((await draftFor(owner, "garam")).mall, null);
+  await owner.act("mallSave", { ...mall, enabled: true });
+  await admin.act("mallSave", { ...mall, storeId: "garam", enabled: true });
+  const regular = (await stateFor(buyer)).products.find((p) => p.id === "1");
+  const member = (await stateFor(guest, "unjeong", "SANNAE1000")).products.find((p) => p.id === "1");
+  assert.equal(regular.priceType, "regular");
+  assert.equal(member.priceType, "member");
+  assert(regular.price > member.price);
+  assert.equal((await stateFor(guest, "garam", "SANNAE1000")).mall.eligible, false);
+  const access = (await stateFor(guest, "unjeong", "SANNAE-VIP"));
+  assert.equal(access.mall.eligible, true);
+  assert.equal((await owner.state()).ops.malls.length, 1);
+  assert.deepEqual((await owner.state()).ops.buildingStyles, []);
+  const buildingStyles = (await admin.state()).ops.buildingStyles;
+  assert.equal(buildingStyles.length, 10);
+  assert.equal(buildingStyles.filter(style => style.type).length, 5);
+  for (const {id: buildingStyle} of buildingStyles.filter(style => style.type)) {
+    await admin.act("siteAppearance", { scope: "building", buildingStyle });
+    assert.equal((await guest.state()).appearance.buildingStyle, buildingStyle);
+    for (const room of ["house", "roof", "partner", "studio", "market", "pickup"]) {
+      for (const ending of [".webp", "-mobile.webp"]) {
+        const image = await guest.get(`/media/building/${buildingStyle}/${room}${ending}`);
+        assert.equal(image.headers.get("content-type"), "image/webp");
+        await image.arrayBuffer();
+      }
+    }
+  }
+  await admin.act("siteAppearance", { scope: "building", buildingStyle: "missing" }, 400);
+  await owner.act("siteAppearance", { scope: "building", buildingStyle: "brick" }, 403);
+  await admin.act("siteAppearance", { scope: "building", buildingStyle: "brick" });
+  assert.equal((await guest.state()).appearance.buildingStyle, "brick");
+  await owner.act("siteAppearance", {}, 403);
+  await admin.act("siteAppearance", {
+    slogan: "테스트 사이트 슬로건",
+  });
+  assert.equal((await guest.state()).brand.slogan, "테스트 사이트 슬로건");
+  await admin.act("siteAppearance", { scope: "franchise", franchiseHeadline: "새 가맹점 제목" });
+  await admin.act("siteAppearance", { scope: "buyer", buyerHeadline: "새 구매자 제목" });
+  const appearance = (await guest.state()).appearance;
+  assert.equal(appearance.franchiseHeadline, "새 가맹점 제목");
+  assert.equal(appearance.buyerHeadline, "새 구매자 제목");
+  assert.equal(appearance.slogan, "테스트 사이트 슬로건");
+  await owner.act("siteAppearance", { scope: "font", font: "pretendard" }, 403);
+  await admin.act("siteAppearance", { scope: "font", font: "outside-catalog" }, 400);
+  assert.equal((await admin.state()).ops.fonts.length, 10);
+  await admin.act("siteAppearance", { scope: "font", font: "hahmlet" });
+  assert.equal((await guest.state()).appearance.font, "hahmlet");
+  assert.match(await (await guest.get("/")).text(), /data-app-font="hahmlet"/);
+  await admin.act("siteAppearance", { scope: "buyer", buyerPickup: "/media/entrance-1.webp" }, 400);
+  await admin.act("broadcastState", { broadcastId: "today", state: "live" });
+  const live = (await stateFor(guest, "unjeong", "SANNAE-VIP")).products.find((p) => p.id === "1");
+  assert.equal(live.priceType, "live");
+  assert(member.price > live.price);
+  const order = {
+    mallId: "unjeong", storeId: "unjeong", accessCode: "SANNAE-VIP",
+    items: [{ productId: "1", date: live.date, quantity: 1, price: live.price }],
+  };
+  assert.equal((await buyer.act("quote", order)).total, live.price);
+  await buyer.act("quote", { ...order, accessCode: "wrong" }, 409);
+  await buyer.act("quote", { ...order, coupon: "PICK500" }, 400);
+  await admin.act("broadcastState", { broadcastId: "today", state: "ended" });
+  await buyer.act("checkout", { ...order, key: "stale-mall-live" }, 409);
+});
 
 test("휴대폰 둘러보기와 PC 연결 QR을 통한 테스트 로그인", async (t) => {
   const f = await fixture({ CONBRIO_MOBILE_HOST: "127.0.0.2" });
@@ -140,6 +275,9 @@ test("초대·가격·발주·입고·묶음 수령·정산 및 서버 권한", 
   await s.act("receive", { id: po.id, received: 3, damaged: 0, missing: 0 });
   await s.act("prepare", { groupId });
   await s.act("prepare", { groupId });
+  await s.act("shareRate", { storeId: "unjeong", rate: 10000 }, 403);
+  await a.act("shareRate", { rate: 800 });
+  await a.act("shareRate", { storeId: "unjeong", rate: 1500 });
   const customerOrders = (await c.state()).orders.filter(
     (o) => o.groupId === groupId,
   );
@@ -152,6 +290,9 @@ test("초대·가격·발주·입고·묶음 수령·정산 및 서버 권한", 
   );
   assert.equal(settlement.handling, 500);
   assert.equal(settlement.extra, 100);
+  assert.equal(settlement.shareRate, 1500);
+  assert.equal(settlement.shareBase, 14500);
+  assert.equal(settlement.shareAmount, 2175);
   await a.act("settle", { id: settlement.id, status: "approved" });
   await a.act("settle", { id: settlement.id, status: "paid" });
   await c.act("refundRequest", {
@@ -233,6 +374,44 @@ test("운영 환경 격리 및 공개 공유 메타데이터", async (t) => {
   assert.equal((await c.get("/media/favicon.ico")).status, 200);
 });
 
+test("지점 발송권 승인·차감 및 본사와 지점의 공동구매 링크", async t=>{
+  const f=await fixture(); t.after(f.close);
+  const owner=f.client(),admin=f.client(),buyer=f.client();
+  await owner.act("login",{role:"owner"});
+  await admin.act("login",{role:"admin"});
+  await buyer.act("login",{role:"customer"});
+  const sid={storeId:"unjeong"};
+  await owner.act("mallSave",{...sid,title:"산내 공동구매",description:"이웃과 함께",theme:"market",enabled:true});
+  await buyer.act("buyerProfile",{name:"산내 이웃",phone:"010-1234-5678",address:"산내마을로",kakao:true});
+  assert.equal((await buyer.state()).user.address,"산내마을로");
+  const branch={...sid,kind:"branch",key:"branch"};
+  const preview=await owner.act("talkPreview",branch);
+  assert.equal(preview.eligible,2);
+  await owner.act("talkSend",{...branch,expected:2},409);
+  await owner.act("talkPreview",{...branch,kind:"head"},403);
+  await owner.act("talkTopup",{storeId:"garam",quantity:8,key:"wrong"},403);
+  const topup={...sid,quantity:5,key:"request"};
+  await owner.act("talkTopup",topup);
+  await owner.act("talkTopup",topup);
+  const wallet=async()=>(await owner.state()).ops.talk[0];
+  const pending=await wallet();
+  assert.equal(pending.balance,0);
+  assert.equal(pending.topups.length,1);
+  const approval={...sid,id:pending.topups[0].id};
+  await owner.act("talkApprove",approval,403);
+  await admin.act("talkApprove",approval);await admin.act("talkApprove",approval);
+  await owner.act("talkSend",{...branch,expected:2});await owner.act("talkSend",{...branch,expected:2});
+  assert.equal((await wallet()).balance,3);
+  const head={...sid,key:"head",kind:"head",expected:2};
+  await admin.act("talkSend",head);
+  assert.equal((await wallet()).balance,1);
+  const notices=(await buyer.state()).notices;
+  assert(notices.some(n=>n.link==="/?mall=unjeong&source=kakao"));
+  assert(notices.some(n=>n.link.includes("mall-stores")));
+  await buyer.act("buyerProfile",{name:"산내 이웃",phone:"01012345678",address:"산내마을로",kakao:false});
+  assert.equal((await owner.act("talkPreview",branch)).eligible,1);
+});
+
 test("옵션 가격 근거·회차 한도·쿠폰 변경·공급사 정산", async (t) => {
   const f = await fixture();
   t.after(f.close);
@@ -248,6 +427,7 @@ test("옵션 가격 근거·회차 한도·쿠폰 변경·공급사 정산", asy
     code: "UNJEONG",
   });
   const identity = (await c.state()).user;
+  assert.equal(identity.username,"market.test");
   await c.act("logout");
   await c.act("signin", {
     username: "market.test",
@@ -419,7 +599,9 @@ test("라이브 채팅·찜·알림함·가맹 상담·전체 취소와 환불 �
   assert.equal((await c.act("wish", { productId: "2" })).wished, false);
   // 회차 알림 신청자는 라이브 시작을 알림함으로 받는다.
   await c.act("subscribe", { broadcastId: "today" });
-  await a.act("broadcastEdit", { broadcastId: "today", title: "설향 딸기 특집", start: new Date(Date.now() + 7200000).toISOString(), storeIds: ["unjeong"], image: "/media/live.webp" });
+  // 라이브는 하루 한 방송이므로 같은 날 방송(citrus)이 없는 다음 날로 옮긴다.
+  const tomorrowNoon = new Date(Date.parse(new Date(Date.now() + 9 * 3600000 + 86400000).toISOString().slice(0, 10) + "T12:00:00+09:00")).toISOString();
+  await a.act("broadcastEdit", { broadcastId: "today", title: "설향 딸기 특집", start: tomorrowNoon, storeIds: ["unjeong"], image: "/media/live.webp" });
   await a.act("broadcastState", { broadcastId: "today", state: "live" });
   await a.act("broadcastEdit", { broadcastId: "today", title: "변경", start: new Date().toISOString(), storeIds: ["unjeong"] }, 409);
   let mine = await c.state();
@@ -483,6 +665,7 @@ test("점주 쿠폰 발급과 폐쇄몰 추천 링크", async (t) => {
   const g = garam.products.find((p) => p.id === "5");
   await newbie.act("quote", { storeId: "garam", coupon: "SANNAE-2000", items: [{ productId: "5", quantity: 1, date: g.date, price: g.price }] }, 400);
   const u = me.products.find((p) => p.id === "1");
+  newbie.enter("unjeong");
   const q = await newbie.act("quote", { storeId: "unjeong", coupon: "SANNAE-2000", items: [{ productId: "1", quantity: 1, date: u.date, price: u.price }] });
   assert.equal(q.discount, 2000);
   // 만료된 초대 코드는 쓸 수 없다.
@@ -490,4 +673,57 @@ test("점주 쿠폰 발급과 폐쇄몰 추천 링크", async (t) => {
   await other.act("signup", { username: "late", password: "password123", name: "늦은", code: invite.code }, 400);
   // 추천 QR에는 발급한 초대 코드가 담긴다.
   assert.equal((await s.get("/api/qr?store=unjeong&source=kakao&invite=SANNAE-VIP")).status, 200);
+});
+
+test("가맹점 경유 접근, 상품 카테고리, 날짜·요일 라이브 제목과 전 가맹점 송출", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const admin = f.client(), guest = f.client(), buyer = f.client();
+  await admin.act("login", { role: "admin" });
+  await buyer.act("login", { role: "customer" });
+  // 가맹점 링크 없이 들어온 손님은 상품과 라이브를 볼 수 없다.
+  guest.leave();
+  const closed = await (await guest.get("/api/state")).json();
+  assert.equal(closed.gate, true);
+  assert.equal(closed.products.length, 0);
+  assert.equal(closed.broadcasts.length, 0);
+  assert.equal((await guest.get("/api/chat?broadcast=citrus")).status, 403);
+  // 가맹점 링크로 들어오면 그 가맹점 기준으로 열리고, 카테고리가 함께 내려온다.
+  const open = await guest.state("garam");
+  assert.equal(open.gate, false);
+  assert.equal(open.storeId, "garam");
+  assert.ok(open.products.length > 0 && open.products.every((p) => open.kinds.includes(p.kind)));
+  // 다른 가맹점으로 들어온 고객은 처음 점포에서 주문할 수 없다(주문은 들어온 가맹점에 귀속).
+  const sannae = await buyer.state("unjeong");
+  const item = sannae.products.find((p) => p.stock > 0);
+  buyer.enter("garam");
+  await buyer.act("quote", { storeId: "unjeong", items: [{ productId: item.id, quantity: 1, date: item.date, price: item.price }] }, 403);
+  buyer.enter("unjeong");
+  await buyer.act("quote", { storeId: "unjeong", items: [{ productId: item.id, quantity: 1, date: item.date, price: item.price }] });
+  // 상품 카테고리 저장과 검증
+  const base = (await admin.state()).ops.products.find((p) => p.id === "1");
+  assert.ok(base.kind);
+  // 제목을 비우면 방송일의 날짜·요일로 정하고, 모든 가맹점에 송출한다.
+  // 판매 기간 안의 이틀 뒤 저녁 8시(한국시간). 직접 입력한 제목은 쓰지 않는다.
+  const kstDate = new Date(Date.now() + 9 * 3600000 + 2 * 86400000).toISOString().slice(0, 10);
+  const start = new Date(kstDate + "T20:00:00+09:00").toISOString();
+  const wd = ["일", "월", "화", "수", "목", "금", "토"][new Date(kstDate + "T12:00:00Z").getUTCDay()];
+  const created = await admin.act("broadcast", { title: "아무 제목", start, productIds: ["1", "2", "3"] });
+  const show = (await admin.state()).broadcasts.find((b) => b.id === created.id);
+  assert.equal(show.title, `${Number(kstDate.slice(5, 7))}월 ${Number(kstDate.slice(8))}일 ${wd}요일`);
+  // 하루 한 방송·지난 시각·판매 기간이 끝난 상품·최대 30개 규칙
+  await admin.act("broadcast", { start: new Date(Date.parse(start) + 3600000).toISOString(), productIds: ["1"] }, 409);
+  await admin.act("broadcast", { start: "2020-01-01T10:00:00.000Z", productIds: ["1"] }, 409);
+  await admin.act("broadcast", { start: new Date(Date.parse(start) + 86400000).toISOString(), productIds: ["previous-citrus"] }, 409);
+  await admin.act("broadcast", { start: new Date(Date.parse(start) + 86400000).toISOString(), productIds: Array.from({ length: 31 }, (_, i) => "p" + i) }, 400);
+  assert.deepEqual(show.storeIds, (await admin.state()).stores.map((s) => s.id));
+  assert.deepEqual(show.productIds, ["1", "2", "3"]);
+  // 방송 전에는 편성 상품을 바꿀 수 있다.
+  await admin.act("broadcastEdit", { broadcastId: created.id, title: "", start, image: "/media/live.webp", productIds: ["2", "3"] });
+  assert.deepEqual((await admin.state()).broadcasts.find((b) => b.id === created.id).productIds, ["2", "3"]);
+  // 소개 상품은 채팅 폴링으로 시청 화면에 전해진다.
+  await admin.act("broadcastFeature", { broadcastId: "citrus", productId: "2" });
+  const poll = await (await buyer.get("/api/chat?broadcast=citrus")).json();
+  assert.equal(poll.featured, "2");
+  assert.ok(poll.watching >= 1);
 });
