@@ -1,0 +1,2519 @@
+const sections = {
+  home: ["운영 홈", "grid"],
+  members: ["회원 관리", "users"],
+  products: ["상품 관리", "bag"],
+  orders: ["주문 · 픽업", "receipt"],
+  procurements: ["발주 · 입고", "box"],
+  settlements: ["정산 관리", "wallet"],
+  broadcasts: ["방송 관리", "live"],
+  messages: ["메시지 · 문의", "mail"],
+  settings: ["운영 설정", "sliders"],
+};
+const paths = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  users:
+    '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/>',
+  bag: '<path d="M5 8h14l1 13H4L5 8Zm3 1V6a4 4 0 0 1 8 0v3"/>',
+  receipt: '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm4 5h6m-6 4h6"/>',
+  box: '<path d="m3 7 9-5 9 5v10l-9 5-9-5V7Zm0 0 9 5 9-5m-9 5v10m-4-18 9 5"/>',
+  wallet:
+    '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 8h18m-5 6h2"/>',
+  live: '<rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+  sliders:
+    '<path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/>',
+  store:
+    '<path d="m3 9 2-6h14l2 6M3 9c1 4 5 4 6 0 1 4 5 4 6 0 1 4 5 4 6 0M5 13v8h14v-8M9 21v-6h5v6"/>',
+  menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+  date: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+  close: '<path d="m5 5 14 14M19 5 5 19"/>',
+  chart: '<path d="M3 3v18h18M7 16l4-4 3 2 6-8"/>',
+};
+const states = {
+  paid: "결제 완료",
+  ready: "픽업 준비",
+  picked: "수령 완료",
+  missed: "미수령",
+  refunded: "환불 완료",
+  pending: "대기",
+  approved: "승인",
+  hold: "보류",
+  ordered: "발주 완료",
+  partial: "부분 입고",
+  received: "입고 완료",
+  scheduled: "방송 예정",
+  live: "생방송",
+  paused: "일시 중단",
+  rehearsal: "리허설",
+  ended: "방송 종료",
+  vod: "다시보기",
+  expected: "입고 예정",
+  inspected: "검수 완료",
+  damaged: "파손",
+  missing: "누락",
+  processing: "VOD 준비",
+  vod_pending: "VOD 준비",
+  vod_ready: "다시보기",
+  simulated: "시연 발송 완료",
+  sent: "시연 발송 완료",
+  failed: "발송 실패",
+  excluded: "제외",
+  requested: "요청",
+  promo: "상품 홍보",
+  info: "주문 안내",
+  kakao: "카카오 광고성 메시지",
+  push: "앱 푸시",
+  alimtalk: "정보성 알림톡",
+  daily: "오늘의 공구",
+  regular: "상시 상품",
+  always: "상시 상품",
+  group: "오늘의 공구",
+};
+const sourceNames = {
+  direct: "직접 방문",
+  storeqr: "점포 QR",
+  bagqr: "픽업 봉투 QR",
+  kakao: "카카오 채널",
+  karrot: "당근 동네광고",
+  partner: "지역 제휴",
+  referral: "회원 추천",
+  share: "공유 링크",
+  push: "앱 푸시",
+};
+const messageTemplates = {
+  order: [
+    "주문 · 결제 확인",
+    "주문하신 상품의 결제가 확인되었습니다. 픽업일과 수령점은 주문 내역에서 확인해 주세요.",
+  ],
+  delay: [
+    "입고 지연",
+    "주문하신 상품의 입고가 지연되었습니다. 수령 일정은 점포에 문의해 주세요.",
+  ],
+  ready: [
+    "픽업 준비 완료",
+    "주문하신 상품의 픽업 준비가 완료되었습니다. 수령번호를 지참해 방문해 주세요.",
+  ],
+  deadline: [
+    "수령 기한 안내",
+    "주문하신 상품의 수령 기한을 확인하고 픽업 시간에 방문해 주세요.",
+  ],
+};
+const text = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const icon = (key) =>
+  '<svg aria-hidden="true" viewBox="0 0 24 24">' +
+  (paths[key] || "") +
+  "</svg>";
+const label = (value) => states[value] || value || "—";
+const won = (n) => Number(n || 0).toLocaleString("ko-KR") + "원";
+const count = (n) => Number(n || 0).toLocaleString("ko-KR");
+const same = (a, b) => String(a) === String(b);
+const find = (list, id) => list.find((x) => same(x.id, id));
+const date = (value) => (value ? String(value).slice(0, 10) : "—");
+const time = (value) =>
+  value
+    ? new Date(value).toLocaleString("ko-KR", {
+        timeZone: "Asia/Seoul",
+        month: "numeric",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      })
+    : "—";
+const attr = (key, v) => " data-" + key + '="' + text(v) + '"';
+const mark = (value, tone = "") =>
+  '<span class="op-badge ' + tone + '">' + text(value) + "</span>";
+const button = (action, caption, id = "", tone = "") =>
+  '<button type="button" class="op-btn ' +
+  tone +
+  '"' +
+  attr("do", action) +
+  attr("id", id) +
+  ">" +
+  text(caption) +
+  "</button>";
+const nav = (key, caption) =>
+  '<a class="op-btn" href="#ops/' +
+  key +
+  '">' +
+  text(caption || sections[key][0]) +
+  "</a>";
+const blank = (message) => '<p class="op-empty">' + text(message) + "</p>";
+const card = (title, body, actions = "") =>
+  '<section class="op-card"><header class="op-cardhead"><h2>' +
+  text(title) +
+  "</h2>" +
+  actions +
+  "</header>" +
+  body +
+  "</section>";
+const note = (value) => '<p class="op-notice">' + text(value) + "</p>";
+const facts = (pairs) =>
+  '<dl class="op-facts">' +
+  pairs
+    .map(([k, v]) => "<dt>" + text(k) + "</dt><dd>" + text(v ?? "—") + "</dd>")
+    .join("") +
+  "</dl>";
+const options = (pairs, selected) =>
+  pairs
+    .map(
+      ([v, l]) =>
+        '<option value="' +
+        text(v) +
+        '"' +
+        (same(v, selected) ? " selected" : "") +
+        ">" +
+        text(l) +
+        "</option>",
+    )
+    .join("");
+const field = (caption, control, wide = false) =>
+  "<label" +
+  (wide ? ' class="op-wide"' : "") +
+  "><span>" +
+  text(caption) +
+  "</span>" +
+  control +
+  "</label>";
+const input = (name, value = "", type = "text", rest = "required") =>
+  '<input name="' +
+  name +
+  '" type="' +
+  type +
+  '" value="' +
+  text(value) +
+  '" ' +
+  rest +
+  ">";
+const number = (name, value = 0, min = 0) =>
+  input(name, value, "number", 'required min="' + min + '" step="1"');
+const select = (name, pairs, selected = "") =>
+  '<select name="' + name + '">' + options(pairs, selected) + "</select>";
+const area = (name, value = "") =>
+  '<textarea name="' +
+  name +
+  '" required maxlength="1500">' +
+  text(value) +
+  "</textarea>";
+const form = (action, content, submit, extra = "") =>
+  '<form data-form="' +
+  action +
+  '"><div class="op-fields">' +
+  content +
+  '</div><p class="op-feedback" role="alert"></p><div class="op-formfoot">' +
+  extra +
+  '<button class="op-btn primary" type="submit">' +
+  text(submit) +
+  "</button></div></form>";
+const table = (headers, rows, empty) =>
+  rows.length
+    ? '<table class="op-table"><thead><tr>' +
+      headers.map((h) => '<th scope="col">' + text(h) + "</th>").join("") +
+      "</tr></thead><tbody>" +
+      rows
+        .map(
+          (row) =>
+            "<tr>" +
+            row
+              .map(
+                (v, i) =>
+                  '<td data-label="' + text(headers[i]) + '">' + v + "</td>",
+              )
+              .join("") +
+            "</tr>",
+        )
+        .join("") +
+      "</tbody></table>"
+    : blank(empty || "표시할 내역이 없습니다.");
+const cards = (list) => '<div class="op-grid">' + list.join("") + "</div>";
+const metric = (entries) =>
+  '<div class="op-kpis">' +
+  entries
+    .map(
+      ([k, v]) =>
+        '<section class="op-kpi"><small>' +
+        text(k) +
+        "</small><strong>" +
+        text(v) +
+        "</strong></section>",
+    )
+    .join("") +
+  "</div>";
+const sum = (arr, get) => arr.reduce((n, x) => n + Number(get(x) || 0), 0);
+const grouped = (orders) =>
+  [...new Set(orders.map((o) => String(o.groupId)))].length;
+function safeImage(value, fallback) {
+  try {
+    const url = new URL(value || fallback, location.origin);
+    if (
+      url.origin === location.origin ||
+      url.protocol === "https:" ||
+      /^data:image\/(jpeg|png|webp);base64,/.test(value || "")
+    )
+      return text(url.href);
+  } catch {}
+  return text(fallback);
+}
+function profile(member) {
+  return (
+    '<img class="op-avatar" alt="" src="' +
+    safeImage(
+      member.profileImage,
+      "/media/avatar-" + (Number(member.avatar) || 1) + ".webp",
+    ) +
+    '">'
+  );
+}
+function phone(value) {
+  return (
+    String(value || "").replace(
+      /^(\d{2,3})[- ]?(\d{3,4})[- ]?(\d{4})$/,
+      "$1-****-$3",
+    ) || "연락처 미등록"
+  );
+}
+let active;
+export async function renderOps(root, data, helpers) {
+  active?.abort();
+  active = new AbortController();
+  const signal = active.signal;
+  const u = data.user;
+  if (!data.ops || !["admin", "owner"].includes(u?.role)) {
+    root.innerHTML =
+      '<div class="ops"><div class="op-inner">' +
+      card(
+        "운영 계정으로 로그인해 주세요.",
+        '<a class="op-btn primary" href="#login">로그인</a>',
+      ) +
+      "</div></div>";
+    return;
+  }
+  const admin = u.role === "admin";
+  const {
+    members = [],
+    products = [],
+    orders = [],
+    procurements = [],
+    settlements = [],
+    tickets = [],
+    messages = [],
+    refunds = [],
+    requests = [],
+    settings = {},
+    stats = {},
+  } = data.ops;
+  const stores = data.stores || [],
+    shows = data.broadcasts || [];
+  const approvedTemplates = (
+    data.ops.templates ??
+    Object.entries(messageTemplates).map(([key, [, body]]) => ({
+      key,
+      body,
+      approved: true,
+    }))
+  ).filter((t) => t.approved && Object.hasOwn(messageTemplates, t.key));
+  const own = find(stores, u.storeId);
+  const storeName = (id) => find(stores, id)?.name || "전체 점포";
+  const memberName = (id) => find(members, id)?.name || "회원";
+  const netAmount = (o) =>
+    o.status === "refunded"
+      ? 0
+      : Math.max(
+          0,
+          o.total -
+            sum(
+              refunds.filter(
+                (r) => same(r.orderId, o.id) && r.status === "approved",
+              ),
+              (r) => r.amount,
+            ),
+        );
+  const productName = (id) => find(products, id)?.name || "상품";
+  const storeChoices = stores
+    .filter((s) => admin || same(s.id, u.storeId))
+    .map((s) => [s.id, s.name]);
+  const sectionKey = location.hash.slice(1).split("/")[1] || "home";
+  const current =
+    Object.hasOwn(sections, sectionKey) &&
+    (sectionKey !== "broadcasts" || admin)
+      ? sectionKey
+      : "home";
+  const branch = admin ? "콘브리오 본사" : own?.name || "내 픽업점";
+  const caption = admin ? "본사 운영" : "점포 운영";
+  const navItems = Object.entries(sections)
+    .filter(([k]) => admin || k !== "broadcasts")
+    .map(
+      ([k, [title, key]]) =>
+        '<button type="button"' +
+        attr("do", "navigate") +
+        attr("id", k) +
+        (k === current ? ' aria-current="page"' : "") +
+        ">" +
+        icon(key) +
+        text(title) +
+        "</button>",
+    )
+    .join("");
+  root.innerHTML =
+    '<div class="ops"><div class="op-layout"><button class="op-veil" type="button" data-do="drawer" aria-label="메뉴 닫기"></button><aside class="op-side" id="operations-navigation"><a class="op-brand" href="#home"><img alt="콘브리오 CON BRIO" src="/media/wordmark-light.webp"></a><small>' +
+    text(caption) +
+    '</small><nav class="op-nav" aria-label="운영 메뉴">' +
+    navItems +
+    '</nav><div class="op-sidefoot op-nav"><a href="#home">' +
+    icon("store") +
+    '고객몰로 돌아가기</a></div></aside><div class="op-body"><header class="op-top"><div><button class="op-hamb op-iconbtn" data-do="drawer" aria-label="운영 메뉴" aria-controls="operations-navigation" aria-expanded="false">' +
+    icon("menu") +
+    "</button>" +
+    icon("store") +
+    "<strong>" +
+    text(branch) +
+    '</strong></div><div class="op-account">' +
+    profile(u) +
+    "<span>" +
+    text(u.name) +
+    '</span></div></header><div class="op-inner"><header class="op-heading"><div><h1>' +
+    text(
+      current === "home"
+        ? admin
+          ? "본사 대시보드"
+          : "점포 대시보드"
+        : sections[current][0],
+    ) +
+    "</h1><p>" +
+    text(branch) +
+    '</p></div><span class="op-date">' +
+    icon("date") +
+    text(
+      new Date().toLocaleDateString("ko-KR", {
+        timeZone: "Asia/Seoul",
+        month: "long",
+        day: "numeric",
+        weekday: "short",
+      }),
+    ) +
+    '</span></header><div class="op-view"></div><p class="op-feedback op-global-error" role="alert"></p></div></div></div><dialog class="op-dialog" aria-labelledby="ops-dialog-title"></dialog></div>';
+  const scope = root.querySelector(".ops");
+  const view = scope.querySelector(".op-view"),
+    dlg = scope.querySelector("dialog");
+  function open(title, html) {
+    dlg.innerHTML =
+      '<header class="op-cardhead"><h2 id="ops-dialog-title">' +
+      text(title) +
+      '</h2><button class="op-iconbtn" type="button" data-do="close" aria-label="닫기">' +
+      icon("close") +
+      "</button></header>" +
+      html;
+    if (!dlg.open) dlg.showModal();
+  }
+  function drawHome() {
+    const paidOrders = orders.filter((o) => o.status !== "refunded");
+    const openSettles = settlements.filter((s) => s.status !== "paid");
+    const incoming = sum(procurements, (p) =>
+      Math.max(0, p.ordered - p.received),
+    );
+    const figures = admin
+      ? [
+          ["전체 주문", count(orders.length) + "건"],
+          ["결제 순액", won(sum(paidOrders, netAmount))],
+          ["입고 잔여", count(incoming) + "개"],
+          ["정산 예정", won(sum(openSettles, (s) => s.total))],
+        ]
+      : [
+          ["입고 잔여", count(incoming) + "개"],
+          [
+            "준비할 픽업",
+            count(grouped(orders.filter((o) => o.status === "paid"))) + "건",
+          ],
+          [
+            "픽업 대기",
+            count(grouped(orders.filter((o) => o.status === "ready"))) + "건",
+          ],
+          ["미지급 정산", won(sum(openSettles, (s) => s.total))],
+        ];
+    const quick =
+      '<div class="op-actions">' +
+      nav("procurements", "입고 확인") +
+      nav("orders", "픽업 확인") +
+      nav("members", "회원 검색") +
+      "</div>";
+    const flow = storeChoices.map(([id, name]) => {
+      const list = orders.filter((o) => same(o.storeId, id));
+      return [
+        text(name),
+        ...["paid", "ready", "picked", "missed"].map(
+          (status) =>
+            text(grouped(list.filter((o) => o.status === status))) + "건",
+        ),
+      ];
+    });
+    const attention = [
+      ["답변 대기 문의", tickets.filter((t) => !t.reply).length, "messages"],
+      [
+        "환불 요청",
+        refunds.filter((r) => ["pending", "requested"].includes(r.status))
+          .length,
+        "orders",
+      ],
+      [
+        "미수령 묶음",
+        grouped(orders.filter((o) => o.status === "missed")),
+        "orders",
+      ],
+      [
+        "발송 실패",
+        messages.filter((m) => m.status === "failed").length,
+        "messages",
+      ],
+    ]
+      .map(
+        ([title, n, tab]) =>
+          '<div class="op-row"><strong>' +
+          text(title) +
+          "</strong>" +
+          nav(tab, n + "건 보기") +
+          "</div>",
+      )
+      .join("");
+    const recent = orders
+      .slice()
+      .sort((a, b) => String(b.created).localeCompare(String(a.created)))
+      .slice(0, 5);
+    let html =
+      metric(figures) +
+      card("자주 쓰는 작업", quick) +
+      card(
+        "점포별 수령 현황",
+        table(["픽업점", "준비 중", "수령 대기", "수령 완료", "미수령"], flow),
+      );
+    html +=
+      '<div class="op-split">' +
+      card("확인할 일", attention) +
+      card(
+        "최근 주문",
+        recent.length
+          ? recent
+              .map(
+                (o) =>
+                  '<div class="op-row"><div><strong>' +
+                  text(o.customer) +
+                  "</strong><small>" +
+                  text(storeName(o.storeId)) +
+                  " · " +
+                  text(date(o.date)) +
+                  "</small></div>" +
+                  button("order", won(o.total), o.id) +
+                  "</div>",
+              )
+              .join("")
+          : blank("아직 주문이 없습니다."),
+      ) +
+      "</div>";
+    if (admin)
+      html +=
+        card(
+          "유입 · 구매 전환",
+          table(
+            ["측정 항목", "누적"],
+            [
+              ["링크 방문", stats.visits],
+              ["초대 등록", stats.invites],
+              ["첫 결제 회원", stats.firstPayments],
+              ["첫 수령 회원", stats.firstPickups],
+              ["재구매 회원", stats.repeatBuyers],
+            ].map(([k, v]) => [text(k), text(count(v))]),
+          ),
+        ) +
+        card("본사 방송", broadcastList(false), nav("broadcasts", "방송 관리"));
+    if (admin && data.ops.analytics) {
+      const a = data.ops.analytics;
+      const rate = (part, total) =>
+        total
+          ? new Intl.NumberFormat("ko-KR", {
+              style: "percent",
+              maximumFractionDigits: 1,
+            }).format(part / total)
+          : "집계 대기";
+      const traffic = (a.bySource || []).map((r) => [
+        text(sourceNames[r.source] || r.source),
+        text(count(r.visits)),
+        text(count(r.invites)),
+        text(count(r.firstPayments)),
+        text(count(r.firstPickups)),
+        text(count(r.repeatBuyers)),
+      ]);
+      const misses = (a.byStore || []).map((r) => [
+        text(storeName(r.storeId)),
+        text(count(r.missed)),
+        text(count(r.eligible)),
+        text(rate(r.missed, r.eligible)),
+      ]);
+      html +=
+        card(
+          "유입 경로별 전환",
+          table(
+            ["유입 경로", "방문", "초대 등록", "첫 결제", "첫 수령", "재구매"],
+            traffic,
+          ),
+        ) +
+        card(
+          "점포별 미수령률",
+          table(["점포", "미수령 묶음", "집계 대상 묶음", "미수령률"], misses),
+        ) +
+        card(
+          "라이브 · 비방송 상품 동시 구매",
+          facts([
+            ["혼합 주문", count(a.mixedOrders) + "건"],
+            ["집계 주문", count(a.totalOrders) + "건"],
+            ["동시 구매율", rate(a.mixedOrders, a.totalOrders)],
+          ]),
+        );
+    }
+    return html;
+  }
+  function memberView() {
+    const filters = [
+      field(
+        "회원 검색",
+        input(
+          "memberSearch",
+          "",
+          "search",
+          'placeholder="이름 또는 연락처 뒤 네 자리" autocomplete="off"',
+        ),
+      ),
+      field("점포", select("storeSearch", [["", "전체"], ...storeChoices])),
+      field(
+        "회원가 자격",
+        select("inviteSearch", [
+          ["", "전체"],
+          ["yes", "초대 회원"],
+          ["no", "일반 회원"],
+        ]),
+      ),
+      field(
+        "홍보 수신",
+        select("consentSearch", [
+          ["", "전체"],
+          ["yes", "동의"],
+          ["no", "미동의"],
+        ]),
+      ),
+      field(
+        "유입 경로",
+        select("sourceSearch", [["", "전체"], ...Object.entries(sourceNames)]),
+      ),
+    ];
+    return (
+      card(
+        "회원 찾기",
+        '<div class="op-search">' +
+          filters.join("") +
+          '</div><p class="op-muted" id="op-member-count"></p>',
+      ) + '<div id="op-members"></div>'
+    );
+  }
+  function drawMembers() {
+    const q = view
+        .querySelector('[name="memberSearch"]')
+        .value.trim()
+        .toLowerCase(),
+      store = view.querySelector('[name="storeSearch"]').value,
+      invited = view.querySelector('[name="inviteSearch"]').value,
+      consent = view.querySelector('[name="consentSearch"]').value;
+    const source = view.querySelector('[name="sourceSearch"]').value;
+    const list = members.filter(
+      (m) =>
+        (!q ||
+          [m.name, phone(m.phone)].some((v) =>
+            String(v || "")
+              .toLowerCase()
+              .includes(q),
+          )) &&
+        (!store ||
+          same(m.storeId, store) ||
+          orders.some((o) => same(o.userId, m.id) && same(o.storeId, store))) &&
+        (!invited || Boolean(m.invited) === (invited === "yes")) &&
+        (!consent || Boolean(m.marketing) === (consent === "yes")) &&
+        (!source || source === (m.source || "direct")),
+    );
+    view.querySelector("#op-member-count").textContent =
+      "조회된 회원 " + list.length + "명";
+    view.querySelector("#op-members").innerHTML = list.length
+      ? cards(
+          list.map(
+            (m) =>
+              '<article class="op-record"><div class="op-line"><div class="op-inline">' +
+              profile(m) +
+              "<div><h3>" +
+              text(m.name) +
+              "</h3><small>" +
+              text(phone(m.phone)) +
+              "</small></div></div>" +
+              mark(m.invited ? "초대 회원" : "일반 회원") +
+              "</div>" +
+              facts([
+                [
+                  "점포 관계",
+                  !admin && !same(m.favoriteStore, u.storeId)
+                    ? "이용 · 추천 회원"
+                    : storeName(m.favoriteStore || m.storeId) + " 단골",
+                ],
+                ["최근 수령일", date(m.lastPickup)],
+                ["홍보 수신", m.marketing ? "동의" : "미동의"],
+              ]) +
+              '<div class="op-actions">' +
+              button("member", "회원 상세", m.id) +
+              button("compose", "메시지 보내기", m.id) +
+              "</div></article>",
+          ),
+        )
+      : blank("조건에 맞는 회원이 없습니다.");
+  }
+  function productsView() {
+    const entries = products.map(
+      (p) =>
+        '<article class="op-record"><div class="op-inline"><img class="op-product" loading="lazy" alt="" src="' +
+        safeImage(p.image, "/media/product-1.webp") +
+        '"><div><h3>' +
+        text(p.name) +
+        "</h3><small>" +
+        text(p.unit) +
+        " · " +
+        text(p.supplier) +
+        "</small></div></div>" +
+        facts([
+          ["일반가", won(p.regular)],
+          ["회원가", p.member != null ? won(p.member) : "—"],
+          ["공구 마감", time(p.deadline)],
+        ]) +
+        p.allocations
+          .filter((a) => admin || same(a.storeId, u.storeId))
+          .map(
+            (a) =>
+              '<div class="op-row"><div><strong>' +
+              text(storeName(a.storeId)) +
+              "</strong><small>" +
+              text(date(a.date)) +
+              " · 잔여 " +
+              text(count(a.stock)) +
+              "개</small></div>" +
+              button(
+                "allocation",
+                a.closed ? "공구 마감" : a.enabled ? "판매 중" : "판매 중지",
+                p.id + "|" + a.storeId + "|" + a.date,
+              ) +
+              "</div>",
+          )
+          .join("") +
+        '<div class="op-actions">' +
+        (admin ? button("product", "상품 수정", p.id) : "") +
+        button("supplyRequest", "부족 · 재공구 요청", p.id) +
+        "</div></article>",
+    );
+    return (
+      card(
+        "배정 상품 " + products.length + "개",
+        entries.length ? cards(entries) : blank("배정한 상품이 없습니다."),
+        admin ? button("product", "상품 등록", "", "primary") : "",
+      ) +
+      card(
+        "점포 요청",
+        table(
+          ["점포", "상품", "요청 내용"],
+          requests.map((r) => [
+            text(storeName(r.storeId)),
+            text(productName(r.productId)),
+            text(r.body),
+          ]),
+        ),
+      )
+    );
+  }
+  function orderTable(list) {
+    return table(
+      [
+        "결제 번호",
+        "구매 회원",
+        "픽업점 · 수령일",
+        "품목",
+        "결제액",
+        "상태",
+        "상세",
+      ],
+      list.map((o) => [
+        text(o.id),
+        text(o.customer),
+        text(storeName(o.storeId)) + "<br>" + text(date(o.date)),
+        text((o.items || []).map((i) => i.name + " ×" + i.quantity).join(", ")),
+        text(won(o.total)),
+        mark(label(o.status), o.status === "missed" ? "warn" : ""),
+        button("order", "상세", o.id),
+      ]),
+      "주문이 없습니다.",
+    );
+  }
+  function ordersView() {
+    const pickup = form(
+      "pickup",
+      field(
+        "픽업점",
+        select("storeId", storeChoices, u.storeId || data.storeId),
+      ) +
+        field(
+          "수령번호 · QR 내용",
+          input(
+            "code",
+            "",
+            "text",
+            'required placeholder="고객의 수령번호" autocomplete="off"',
+          ),
+        ),
+      "수령 확인",
+    );
+    const refundTable = table(
+      ["주문", "상품", "수량", "처리 상태", "작업"],
+      refunds.map((r) => [
+        text(r.orderId),
+        text(productName(r.productId)),
+        text(r.quantity),
+        mark(label(r.status)),
+        admin && ["pending", "requested"].includes(r.status)
+          ? button("refund", "환불 승인", r.id)
+          : "—",
+      ]),
+    );
+    return (
+      card("픽업 확인", pickup) +
+      card(
+        "주문 목록",
+        '<div class="op-search">' +
+          field(
+            "주문 검색",
+            input(
+              "orderSearch",
+              "",
+              "search",
+              'placeholder="구매자 · 결제 번호 · 수령번호"',
+            ),
+          ) +
+          field(
+            "진행 상태",
+            select("orderState", [
+              ["", "전체"],
+              ...["paid", "ready", "picked", "missed", "refunded"].map((k) => [
+                k,
+                label(k),
+              ]),
+            ]),
+          ) +
+          '</div><div id="op-orders"></div>',
+      ) +
+      card("환불 처리", refundTable)
+    );
+  }
+  function drawOrders() {
+    const q = view.querySelector('[name="orderSearch"]').value.trim(),
+      s = view.querySelector('[name="orderState"]').value;
+    view.querySelector("#op-orders").innerHTML = orderTable(
+      orders
+        .filter(
+          (o) =>
+            (!s || o.status === s) &&
+            (!q ||
+              [o.id, o.customer, o.code, storeName(o.storeId)].some((v) =>
+                String(v ?? "").includes(q),
+              )),
+        )
+        .slice()
+        .sort((a, b) => String(b.created).localeCompare(String(a.created))),
+    );
+  }
+  function procurementView() {
+    const rows = procurements.map((p) => [
+      text(p.supplier),
+      text(p.name),
+      text(storeName(p.storeId)) + "<br>" + text(date(p.date)),
+      text(count(p.ordered)),
+      text(count(p.received)),
+      text(count(p.damaged)) + " / " + text(count(p.missing)),
+      mark(label(p.status)),
+      button("receive", "검수 기록", p.id),
+    ]);
+    const demand = new Map();
+    for (const order of orders.filter((o) => o.status === "paid")) {
+      for (const item of order.items) {
+        const supplier =
+          find(products, item.productId)?.supplier || "공급사 미정";
+        const key = JSON.stringify([supplier, item.productId, order.date]);
+        const row = demand.get(key) || {
+          supplier,
+          name: item.name,
+          date: order.date,
+          quantity: 0,
+        };
+        row.quantity += item.quantity - (item.refunded || 0);
+        demand.set(key, row);
+      }
+    }
+    const demandRows = [...demand.values()]
+      .filter((r) => r.quantity > 0)
+      .map((r) => [
+        text(r.supplier),
+        text(r.name),
+        text(date(r.date)),
+        text(count(r.quantity)),
+      ]);
+    return (
+      (admin
+        ? card(
+            "공급사 발주 확정",
+            table(
+              ["공급사", "주문 품목", "수령일", "준비할 수량"],
+              demandRows,
+            ) +
+              form(
+                "procureConfirm",
+                field(
+                  "발주할 점포",
+                  select("storeId", [["", "전체 점포"], ...storeChoices]),
+                  true,
+                ),
+                "공구 마감 · 발주 확인",
+              ),
+          )
+        : "") +
+      card(
+        "입고 대조",
+        table(
+          [
+            "공급사",
+            "품목",
+            "픽업점 · 일자",
+            "발주",
+            "실입고",
+            "파손 / 누락",
+            "상태",
+            "작업",
+          ],
+          rows,
+          "발주 확정 후 입고할 품목이 표시됩니다.",
+        ),
+      ) +
+      card(
+        "부족 · 추가 요청",
+        table(
+          ["픽업점", "품목", "요청"],
+          requests.map((r) => [
+            text(storeName(r.storeId)),
+            text(productName(r.productId)),
+            text(r.body),
+          ]),
+        ),
+        nav("products", "상품에서 요청"),
+      )
+    );
+  }
+  function settlementView() {
+    const totals = ["pending", "approved", "hold", "paid"].map((k) => [
+      k === "paid" ? "지급 완료" : label(k),
+      won(
+        sum(
+          settlements.filter((s) => s.status === k),
+          (s) => s.total,
+        ),
+      ),
+    ]);
+    const fields =
+      field("조회 시작", input("settleStart", "", "date", "")) +
+      field("조회 종료", input("settleEnd", "", "date", "")) +
+      field("점포", select("settleStore", [["", "전체"], ...storeChoices]));
+    return (
+      metric(totals) +
+      card(
+        "픽업 묶음별 정산",
+        '<div class="op-search">' +
+          fields +
+          '</div><div id="op-settlement-results"></div>',
+        ' <a class="op-btn" href="/api/settlements.csv" download>전체 내역 CSV</a>',
+      ) +
+      (admin
+        ? card(
+            "공급사 정산",
+            '<div id="op-supplier-results"></div>',
+            '<a class="op-btn" href="/api/settlements.csv?kind=supplier" download>공급사 내역 CSV</a>',
+          )
+        : "")
+    );
+  }
+  function drawSettlements() {
+    const start = view.querySelector('[name="settleStart"]').value,
+      end = view.querySelector('[name="settleEnd"]').value,
+      store = view.querySelector('[name="settleStore"]').value;
+    const rows = settlements
+      .filter(
+        (s) =>
+          (!start || s.date >= start) &&
+          (!end || s.date <= end) &&
+          (!store || same(s.storeId, store)),
+      )
+      .map((s) => [
+        text(storeName(s.storeId)),
+        text(date(s.date)),
+        text(s.groupId),
+        text(won(s.total)),
+        mark(s.status === "paid" ? "지급 완료" : label(s.status)),
+        button("settleDetail", "근거 · 처리", s.id),
+      ]);
+    view.querySelector("#op-settlement-results").innerHTML = table(
+      ["픽업점", "정산일", "수령 묶음", "정산액", "상태", "상세"],
+      rows,
+    );
+    if (admin) {
+      const suppliers = (data.ops.supplierSettlements || []).filter(
+        (s) =>
+          (!start || s.date >= start) &&
+          (!end || s.date <= end) &&
+          (!store || same(s.storeId, store)),
+      );
+      const supplierRows = suppliers.map((s) => [
+        text(s.supplier),
+        text(s.name),
+        text(storeName(s.storeId)) + "<br>" + text(date(s.date)),
+        text(count(s.quantity)),
+        s.unitCost == null ? "미정" : text(won(s.unitCost)),
+        s.total == null ? "미정" : text(won(s.total)),
+        mark(s.status === "paid" ? "지급 완료" : label(s.status)),
+        s.unitCost != null && s.status !== "paid"
+          ? button("supplierDetail", "정산 처리", s.id)
+          : "—",
+      ]);
+      view.querySelector("#op-supplier-results").innerHTML = table(
+        [
+          "공급사",
+          "상품",
+          "입고점 · 일자",
+          "검수 수량",
+          "공급 단가",
+          "정산액",
+          "상태",
+          "작업",
+        ],
+        supplierRows,
+      );
+    }
+  }
+  function broadcastList(actions) {
+    return table(
+      [
+        "방송명",
+        "편성 시각",
+        "회차 상품",
+        "참여 점포",
+        "방송 상태",
+        ...(actions ? ["작업"] : []),
+      ],
+      shows.map((b) => [
+        text(b.title),
+        text(time(b.start)),
+        text((b.productIds || []).map(productName).join(", ")),
+        text((b.storeIds || []).map(storeName).join(", ")),
+        mark(label(b.state), b.state === "live" ? "warn" : ""),
+        ...(actions ? [button("show", "방송 관리", b.id)] : []),
+      ]),
+    );
+  }
+  function messageView() {
+    const logs = messages
+      .slice()
+      .sort((a, b) => String(b.created).localeCompare(String(a.created)))
+      .map((m) => [
+        text(time(m.created)),
+        text(memberName(m.userId)),
+        text(label(m.channel)),
+        text(m.body),
+        mark(
+          m.status === "scheduled" ? "발송 예약" : label(m.status),
+          m.status === "failed" ? "warn" : "",
+        ),
+        text(m.reason || "—"),
+        '<div class="op-actions">' +
+          button(
+            "messageHistory",
+            "이력 " + count(m.attempts || 1) + "회",
+            m.id,
+          ) +
+          (m.status === "failed" ? button("retry", "다시 시도", m.id) : "") +
+          "</div>",
+      ]);
+    return (
+      card(
+        "메시지 발송",
+        note("시뮬레이션 · 실제 발송 없음") +
+          '<div class="op-actions">' +
+          button("compose", "메시지 작성", "", "primary") +
+          "</div>",
+      ) +
+      card(
+        "접수된 문의",
+        tickets.length
+          ? cards(
+              tickets.map(
+                (t) =>
+                  '<article class="op-record"><div class="op-line"><h3>' +
+                  text(t.subject) +
+                  "</h3>" +
+                  mark(
+                    t.reply ? "답변 완료" : "답변 대기",
+                    t.reply ? "" : "warn",
+                  ) +
+                  "</div>" +
+                  facts([
+                    ["작성 회원", memberName(t.userId)],
+                    ["문의 내용", t.body],
+                    ["결제 번호", t.orderId || "—"],
+                    ["답변", t.reply || "—"],
+                  ]) +
+                  button("reply", "답변 작성", t.id) +
+                  "</article>",
+              ),
+            )
+          : blank("접수된 문의가 없습니다."),
+      ) +
+      card(
+        "시연 발송 이력",
+        table(["시각", "회원", "채널", "내용", "결과", "사유", "작업"], logs),
+      )
+    );
+  }
+  function settingsView() {
+    const shops = card(
+      "픽업점 설정",
+      cards(
+        stores
+          .filter((s) => admin || same(s.id, u.storeId))
+          .map(
+            (s) =>
+              '<article class="op-record"><div class="op-line"><h3>' +
+              text(s.name) +
+              "</h3>" +
+              mark(s.region) +
+              "</div>" +
+              facts([
+                ["주소", s.address],
+                ["영업 · 픽업 시간", s.hours],
+                ["연락처", s.phone],
+                ["운영 형태", s.type],
+              ]) +
+              button("store", "점포 설정", s.id) +
+              button("storeShare", "공구 링크 · QR", s.id) +
+              "</article>",
+          ),
+      ),
+      admin ? button("store", "점포 추가") : "",
+    );
+    if (!admin) return shops;
+    const settingsForm = form(
+      "settings",
+      field("수령 묶음 기본 보상 (원)", number("handling", settings.handling)) +
+        field("추가 취급비 (원)", number("extra", settings.extra)) +
+        field("최초 유입 보상 (원)", number("reward", settings.reward)) +
+        field("정산 주기", input("cycle", settings.cycle)),
+      "정산 정책 저장",
+    );
+    const coupons = (data.ops.coupons || []).map((c) => [
+      text(c.code),
+      text(c.kind === "invite" ? "가입 초대" : "결제 할인"),
+      c.kind === "discount" ? text(won(c.amount)) : "—",
+      mark(c.enabled ? "사용 가능" : "사용 중지"),
+      button("coupon", "수정", c.code),
+    ]);
+    const supplierDetails =
+      data.ops.supplierDetails ||
+      (data.ops.suppliers || []).map((name) => ({ name, contact: "" }));
+    const suppliers = supplierDetails.map((s) => [
+      text(s.name),
+      text(s.contact || "미등록"),
+      button("supplier", "수정", s.name),
+    ]);
+    const templates = (data.ops.templates || []).map((t) => [
+      text(messageTemplates[t.key]?.[0] || t.key),
+      text(t.body),
+      mark(t.approved ? "시연 승인" : "승인 대기", t.approved ? "" : "warn"),
+      button("template", "수정", t.key),
+    ]);
+    return (
+      shops +
+      card("정산 정책", settingsForm) +
+      card(
+        "쿠폰 관리",
+        table(["코드", "종류", "할인액", "상태", "작업"], coupons),
+        button("coupon", "쿠폰 등록"),
+      ) +
+      card(
+        "공급사",
+        table(["공급사", "발주 연락처", "작업"], suppliers),
+        button("supplier", "공급사 등록"),
+      ) +
+      card(
+        "정보성 알림톡 템플릿",
+        table(["목적", "본문", "승인 상태", "작업"], templates),
+        button("template", "템플릿 설정"),
+      )
+    );
+  }
+  const panels = {
+    home: drawHome,
+    members: memberView,
+    products: productsView,
+    orders: ordersView,
+    procurements: procurementView,
+    settlements: settlementView,
+    broadcasts: () =>
+      card(
+        "본사 방송 편성",
+        broadcastList(true),
+        button("newShow", "방송 편성", "", "primary"),
+      ),
+    messages: messageView,
+    settings: settingsView,
+  };
+  view.innerHTML = panels[current]();
+  if (current === "members") drawMembers();
+  if (current === "orders") drawOrders();
+  if (current === "settlements") drawSettlements();
+  const fixedKst = (iso) =>
+    iso
+      ? new Date(new Date(iso).valueOf() + 9 * 3600000)
+          .toISOString()
+          .slice(0, 16)
+      : "";
+  const isoKst = (local) =>
+    local ? new Date(local + ":00+09:00").toISOString() : "";
+  const hidden = (name, value) =>
+    '<input type="hidden" name="' + name + '" value="' + text(value) + '">';
+  const checks = (name, pairs, values) =>
+    '<div class="op-actions">' +
+    pairs
+      .map(
+        ([id, title]) =>
+          '<label class="op-check"><input type="checkbox" name="' +
+          name +
+          '" value="' +
+          text(id) +
+          '"' +
+          (values.some((v) => same(id, v)) ? " checked" : "") +
+          ">" +
+          text(title) +
+          "</label>",
+      )
+      .join("") +
+    "</div>";
+  const checkField = (caption, name, pairs, values) =>
+    '<fieldset class="op-options op-wide"><legend>' +
+    text(caption) +
+    "</legend>" +
+    checks(name, pairs, values) +
+    "</fieldset>";
+  const post = (action, body = {}) =>
+    helpers.post("/api/action", { ...body, action });
+  async function finish(action, body, message) {
+    await post(action, body);
+    dlg.close();
+    helpers.toast(message);
+    await helpers.refresh();
+  }
+  function memberDetail(id) {
+    const m = find(members, id);
+    const related = orders.filter((o) => same(o.userId, id));
+    const history = messages.filter((msg) => same(msg.userId, id));
+    open(
+      m.name + " 회원",
+      '<div class="op-inline">' +
+        profile(m) +
+        "<strong>" +
+        text(m.name) +
+        "</strong>" +
+        mark(m.invited ? "초대 회원" : "일반 회원") +
+        "</div>" +
+        facts([
+          ["연락처", phone(m.phone)],
+          ["단골 점포", storeName(m.favoriteStore || m.storeId)],
+          ["초대 경로", m.source || "직접 방문"],
+          ["광고 수신", m.marketing ? "동의" : "미동의"],
+          ["카카오 수신", m.kakao ? "동의" : "미동의"],
+          ["앱 푸시", m.push && m.device ? "가능" : "미설정"],
+        ]) +
+        button("compose", "메시지 보내기", id) +
+        card("주문 · 수령", orderTable(related)) +
+        card(
+          "메시지 이력",
+          table(
+            ["시각", "목적", "결과"],
+            history.map((msg) => [
+              text(time(msg.created)),
+              text(label(msg.purpose)),
+              text(
+                msg.status === "scheduled" ? "발송 예약" : label(msg.status),
+              ),
+            ]),
+          ),
+        ) +
+        (admin
+          ? card(
+              "회원 자격",
+              form(
+                "member",
+                hidden("userId", id) +
+                  field(
+                    "초대 자격",
+                    select(
+                      "invited",
+                      [
+                        ["yes", "회원가 허용"],
+                        ["no", "일반가"],
+                      ],
+                      m.invited ? "yes" : "no",
+                    ),
+                  ) +
+                  field(
+                    "계정 상태",
+                    select(
+                      "disabled",
+                      [
+                        ["no", "이용 가능"],
+                        ["yes", "이용 정지"],
+                      ],
+                      m.disabled ? "yes" : "no",
+                    ),
+                  ),
+                "회원 자격 저장",
+              ),
+            )
+          : ""),
+    );
+  }
+  function orderDetail(id) {
+    const o = find(orders, id);
+    const list = orders.filter((x) => same(x.groupId, o.groupId));
+    const hasPaid = list.some((x) => x.status === "paid");
+    const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    const eligibleMissed =
+      o.date <= today && list.some((x) => ["paid", "ready"].includes(x.status));
+    const totals = netAmount(o);
+    const itemRows = o.items.map((i) => [
+      text(i.name),
+      text(i.quantity),
+      text(won(i.price)),
+      text(i.refunded || 0),
+    ]);
+    const groupedOrders = list
+      .map(
+        (x) =>
+          '<div class="op-row"><div>결제 ' +
+          text(x.id) +
+          " · " +
+          text(won(x.total)) +
+          "<small>" +
+          text(time(x.created)) +
+          "</small></div>" +
+          mark(label(x.status)) +
+          "</div>",
+      )
+      .join("");
+    const refundBtn =
+      (o.items || [])
+        .filter((i) => i.quantity > (i.refunded || 0))
+        .map((i) => [i.productId, i.name]).length &&
+      !["refunded"].includes(o.status)
+        ? button("requestRefund", "환불 요청", o.id)
+        : "";
+    open(
+      "결제 " + o.id,
+      facts([
+        ["구매 회원", o.customer],
+        ["픽업점", storeName(o.storeId)],
+        ["수령 예정", date(o.date)],
+        ["수령번호", o.code],
+        ["현재 상태", label(o.status)],
+        ["최초 결제액", won(o.total)],
+        ["환불 후 금액", won(totals)],
+      ]) +
+        table(["상품", "수량", "결제 단가", "환불 수량"], itemRows) +
+        card("같은 수령 묶음", groupedOrders) +
+        '<div class="op-actions">' +
+        (hasPaid
+          ? button("prepare", "묶음 준비 완료", o.groupId, "primary")
+          : "") +
+        (eligibleMissed
+          ? button("missed", "미수령 처리", o.groupId, "danger")
+          : "") +
+        refundBtn +
+        button("orderMessage", "주문 안내 작성", o.id) +
+        "</div>",
+    );
+  }
+  function productForm(id) {
+    const p = find(products, id),
+      alloc = p?.allocations[0];
+    const comparison = p?.comparison || null;
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const optionFields =
+      field(
+        "옵션 그룹명 (선택)",
+        input(
+          "family",
+          p?.family,
+          "text",
+          'maxlength="80" placeholder="예: 설향 딸기"',
+        ),
+      ) +
+      field(
+        "옵션명 (선택)",
+        input(
+          "optionName",
+          p?.optionName,
+          "text",
+          'maxlength="80" placeholder="예: 500g 1팩"',
+        ),
+      ) +
+      field(
+        "개당 공급가 (원 · 선택)",
+        input(
+          "unitCost",
+          p?.unitCost ?? "",
+          "number",
+          'min="0" step="1" placeholder="미정"',
+        ),
+      );
+    const compareFields =
+      '<label class="op-check op-wide"><input type="checkbox" name="useComparison"' +
+      (comparison ? " checked" : "") +
+      ">동일 구성의 외부 비교가 등록</label>" +
+      '<fieldset class="op-options op-wide op-fields" data-comparison-fields' +
+      (comparison ? "" : " hidden disabled") +
+      "><legend>가격 비교 근거 · 시연</legend>" +
+      field(
+        "비교 출처",
+        select(
+          "compSource",
+          [
+            ["네이버", "네이버"],
+            ["쿠팡", "쿠팡"],
+          ],
+          comparison?.source,
+        ),
+      ) +
+      field(
+        "출처 페이지",
+        input(
+          "compUrl",
+          comparison?.url,
+          "url",
+          'required placeholder="https://…"',
+        ),
+      ) +
+      field("상품가 (원)", number("compPrice", comparison?.price ?? 0, 1)) +
+      field("배송비 (원)", number("compShipping", comparison?.shipping ?? 0)) +
+      field(
+        "비교 구성 · 중량",
+        input("compUnit", comparison?.unit || p?.unit || ""),
+      ) +
+      field(
+        "가격 확인 시각 (한국시간)",
+        input(
+          "compCheckedAt",
+          fixedKst(comparison?.checkedAt || new Date().toISOString()),
+          "datetime-local",
+        ),
+      ) +
+      field(
+        "배송 · 쿠폰 적용 조건",
+        input("compConditions", comparison?.conditions || ""),
+        true,
+      ) +
+      '<label class="op-check op-wide"><input type="checkbox" name="compVerified"' +
+      (comparison?.verified ? " checked" : "") +
+      ">동일 구성 및 적용 조건 검증 완료</label></fieldset>";
+    const fields =
+      (id ? hidden("id", id) : "") +
+      field("상품명", input("name", p?.name)) +
+      field("구성 · 단위", input("unit", p?.unit || "1팩")) +
+      field("상품 설명", area("description", p?.description), true) +
+      field("공급사", input("supplier", p?.supplier)) +
+      field(
+        "상품 유형",
+        select(
+          "category",
+          [
+            ["daily", "오늘의 공구"],
+            ["regular", "상시 상품"],
+          ],
+          p?.category,
+        ),
+      ) +
+      optionFields +
+      field("일반가 (원)", number("regular", p?.regular ?? 10000, 1)) +
+      field("초대 회원가 (원)", number("member", p?.member ?? 9000, 1)) +
+      field("방송 특가 (원)", number("live", p?.live ?? 8000, 1)) +
+      field(
+        "이미지 경로",
+        input("image", p?.image || "/media/product-1.webp"),
+      ) +
+      field(
+        "공구 마감 (한국시간)",
+        input(
+          "deadline",
+          fixedKst(
+            p?.deadline || new Date(Date.now() + 43200000).toISOString(),
+          ),
+          "datetime-local",
+        ),
+      ) +
+      compareFields +
+      (p
+        ? '<label class="op-check op-wide"><input type="checkbox" name="editAllocations">점포 배정과 지정일의 재고도 변경</label>'
+        : "") +
+      '<div class="op-wide op-fields" data-allocation-fields' +
+      (p ? " hidden" : "") +
+      ">" +
+      field("점포별 배정 재고", number("stock", alloc?.stock ?? 20)) +
+      field("픽업일", input("date", alloc?.date || tomorrow, "date")) +
+      checkField(
+        "판매할 픽업점",
+        "storeIds",
+        storeChoices,
+        p
+          ? p.allocations.filter((a) => a.enabled).map((a) => a.storeId)
+          : storeChoices.map(([v]) => v),
+      ) +
+      "</div>";
+    open(
+      id ? "상품 수정" : "상품 등록",
+      form("product", fields, id ? "변경 저장" : "상품 등록"),
+    );
+  }
+  function allocationForm(id) {
+    const [pid, sid, pickupDate] = id.split("|"),
+      p = find(products, pid),
+      a = p.allocations.find(
+        (item) => same(item.storeId, sid) && item.date === pickupDate,
+      );
+    open(
+      "점포 배정 · " + p.name,
+      form(
+        "allocation",
+        hidden("productId", pid) +
+          hidden("storeId", sid) +
+          field(
+            "판매 가능 상태",
+            select(
+              "enabled",
+              [
+                ["yes", "판매 중"],
+                ["no", "판매 중지"],
+              ],
+              a.enabled ? "yes" : "no",
+            ),
+          ) +
+          field("잔여 재고", number("stock", a.stock)) +
+          field("픽업일", input("date", a.date, "date")),
+        "점포 배정 저장",
+      ),
+    );
+  }
+  function receiveForm(id) {
+    const p = find(procurements, id);
+    open(
+      "입고 검수 · " + p.name,
+      facts([
+        ["공급사", p.supplier],
+        ["픽업점", storeName(p.storeId)],
+        ["발주 수량", p.ordered],
+      ]) +
+        note("양품·파손·누락 수량을 이번 발주의 누적 수량으로 입력하세요.") +
+        form(
+          "receive",
+          hidden("id", id) +
+            field("검수한 양품 누계", number("received", p.received)) +
+            field("파손 누계", number("damaged", p.damaged)) +
+            field("누락 누계", number("missing", p.missing)),
+          "검수 기록 저장",
+        ),
+    );
+  }
+  function settlementDetail(id) {
+    const s = find(settlements, id);
+    const details = facts([
+      ["픽업점", storeName(s.storeId)],
+      ["수령 묶음", s.groupId],
+      ["수령 보상", won(s.handling)],
+      ["추가 취급비", won(s.extra)],
+      ["유입 보상", won(s.reward)],
+      ["조정 금액", won(s.adjustment)],
+      ["정산액", won(s.total)],
+      ["처리 상태", s.status === "paid" ? "지급 완료" : label(s.status)],
+    ]);
+    open(
+      "정산 근거",
+      details +
+        (admin && s.status !== "paid" ? settlementForm("settle", s) : ""),
+    );
+  }
+  function settlementForm(action, s) {
+    const choices = {
+      pending: [
+        ["approved", "승인"],
+        ["hold", "보류"],
+      ],
+      approved: [
+        ["paid", "지급 완료"],
+        ["hold", "보류"],
+      ],
+      hold: [
+        ["approved", "승인"],
+        ["pending", "대기로 변경"],
+      ],
+    };
+    return choices[s.status]
+      ? form(
+          action,
+          hidden("id", s.id) +
+            field("정산 처리", select("status", choices[s.status]), true),
+          "정산 반영",
+        )
+      : "";
+  }
+  function storeForm(id) {
+    const s = find(stores, id);
+    const types = ["유인점", "시간대 유인점", "무인점", "기존 매장 병행형"];
+    if (s?.type && !types.includes(s.type)) types.unshift(s.type);
+    const identity = admin
+      ? field("점포명", input("name", s?.name)) +
+        field("지역", input("region", s?.region || "파주 운정")) +
+        field("주소", input("address", s?.address), true) +
+        field(
+          "운영 형태",
+          select(
+            "type",
+            types.map((t) => [t, t]),
+            s?.type,
+          ),
+        )
+      : hidden("name", s.name) +
+        hidden("region", s.region) +
+        hidden("address", s.address) +
+        hidden("type", s.type);
+    open(
+      id ? "픽업점 설정" : "픽업점 추가",
+      form(
+        "store",
+        (id ? hidden("id", id) : "") +
+          identity +
+          field("영업 · 픽업 시간", input("hours", s?.hours || "10:00–19:00")) +
+          field("점포 연락처", input("phone", s?.phone, "tel")),
+        "점포 저장",
+      ),
+    );
+  }
+  function broadcastForm() {
+    let start = new Date(Date.now() + 3600000);
+    while (
+      shows.filter(
+        (b) => fixedKst(b.start).slice(0, 10) === fixedKst(start).slice(0, 10),
+      ).length >= 2
+    )
+      start = new Date(start.valueOf() + 86400000);
+    const offerInputs = products
+      .map(
+        (p, i) =>
+          '<div class="op-offer" data-offer="' +
+          text(p.id) +
+          '"><label class="op-check"><input name="productIds" type="checkbox" value="' +
+          text(p.id) +
+          '">' +
+          text(p.name) +
+          "</label>" +
+          '<div class="op-fields" hidden>' +
+          field(
+            "회차 특가 (원 · 선택)",
+            input(
+              "offerPrice" + i,
+              "",
+              "number",
+              'min="1" step="1" placeholder="' + text(won(p.live)) + '"',
+            ),
+          ) +
+          field(
+            "회차 판매 한도 (개 · 선택)",
+            input(
+              "offerLimit" + i,
+              "",
+              "number",
+              'min="1" step="1" placeholder="배정 재고까지"',
+            ),
+          ) +
+          "</div></div>",
+      )
+      .join("");
+    open(
+      "본사 방송 편성",
+      form(
+        "broadcast",
+        field("방송 제목", input("title"), true) +
+          field(
+            "시작 예정 (한국시간)",
+            input("start", fixedKst(start), "datetime-local"),
+          ) +
+          field("썸네일 파일", input("image", "/media/live.webp")) +
+          '<fieldset class="op-options op-wide"><legend>방송 상품 · 회차 특가</legend>' +
+          offerInputs +
+          "</fieldset>" +
+          checkField(
+            "참여 점포",
+            "storeIds",
+            storeChoices,
+            storeChoices.map(([v]) => v),
+          ),
+        "방송 편성",
+      ),
+    );
+  }
+  function couponForm(id) {
+    const c = (data.ops.coupons || []).find((c) => c.code === id);
+    open(
+      id ? "쿠폰 수정" : "쿠폰 등록",
+      form(
+        "coupon",
+        field(
+          "쿠폰 코드",
+          input(
+            "code",
+            id,
+            "text",
+            id
+              ? "readonly required"
+              : 'required maxlength="32" pattern="[a-zA-Z0-9\\-]+" placeholder="영문·숫자·하이픈"',
+          ),
+        ) +
+          field(
+            "쿠폰 종류",
+            select(
+              "kind",
+              [
+                ["invite", "가입 초대"],
+                ["discount", "결제 할인"],
+              ],
+              c?.kind,
+            ),
+          ) +
+          field("할인액 (원)", number("amount", c?.amount ?? 0)) +
+          field(
+            "사용 상태",
+            select(
+              "enabled",
+              [
+                ["yes", "사용 가능"],
+                ["no", "사용 중지"],
+              ],
+              c?.enabled === 0 || c?.enabled === false ? "no" : "yes",
+            ),
+          ),
+        "쿠폰 저장",
+      ),
+    );
+    syncCoupon();
+  }
+  function syncCoupon() {
+    const form = dlg.querySelector("form"),
+      invite = form.elements.kind.value === "invite";
+    form.elements.amount.readOnly = invite;
+    form.elements.amount.min = invite ? "0" : "1";
+    if (invite) form.elements.amount.value = "0";
+  }
+  function templateForm(key) {
+    const templateKey = key || "order";
+    const t = (data.ops.templates || []).find((x) => x.key === templateKey);
+    open(
+      "정보성 알림톡 템플릿",
+      note("시연 승인 · 실제 운영에는 발송사의 템플릿 승인이 필요합니다.") +
+        form(
+          "template",
+          field(
+            "메시지 목적",
+            select(
+              "key",
+              Object.entries(messageTemplates).map(([key, [name]]) => [
+                key,
+                name,
+              ]),
+              templateKey,
+            ),
+          ) +
+            field(
+              "시연 승인 상태",
+              select(
+                "approved",
+                [
+                  ["yes", "시연 승인"],
+                  ["no", "승인 대기"],
+                ],
+                t?.approved ? "yes" : "no",
+              ),
+            ) +
+            field(
+              "안내 본문",
+              area("body", t?.body || messageTemplates[templateKey][1]),
+              true,
+            ),
+          "템플릿 저장",
+        ),
+    );
+  }
+  function shareForm(id) {
+    const activeShows = shows.filter(
+      (s) => s.storeIds.some((v) => same(v, id)) && s.state !== "rehearsal",
+    );
+    const validProducts = products.filter((p) =>
+      p.allocations.some((a) => same(a.storeId, id) && a.enabled && !a.closed),
+    );
+    open(
+      storeName(id) + " 공구 공유",
+      hidden("shareStore", id) +
+        '<div class="op-fields">' +
+        field(
+          "유입 경로",
+          select("shareSource", [
+            ["kakao", "카카오 채널"],
+            ["karrot", "당근 동네광고"],
+            ["partner", "지역 제휴"],
+            ["storeqr", "점포 QR"],
+            ["bagqr", "픽업 봉투 QR"],
+            ["referral", "회원 추천"],
+          ]),
+        ) +
+        field(
+          "안내할 페이지",
+          select("sharePage", [
+            ["shop", "오늘의 공구"],
+            ...activeShows.map((s) => ["live/" + s.id, s.title]),
+            ...validProducts.map((p) => ["product/" + p.id, p.name]),
+          ]),
+        ) +
+        field(
+          "안내문",
+          '<textarea name="shareText" readonly></textarea>',
+          true,
+        ) +
+        '</div><div class="op-share"><img width="150" height="150" alt="점포 초대 QR" data-qr><div><strong>점포 초대 QR</strong><p class="op-muted">스캔하면 이 점포의 공동구매를 확인할 수 있어요.</p>' +
+        button("copyShare", "안내문 · 링크 복사") +
+        "</div></div>",
+    );
+    updateShare();
+  }
+  function updateShare() {
+    const id = dlg.querySelector('[name="shareStore"]').value,
+      source = dlg.querySelector('[name="shareSource"]').value;
+    const page = dlg.querySelector('[name="sharePage"]'),
+      url = new URL("/", location.origin);
+    url.searchParams.set("store", id);
+    url.searchParams.set("source", source);
+    if (data.demoInvite) url.searchParams.set("invite", data.demoInvite);
+    url.hash = page.value;
+    const store = find(stores, id);
+    dlg.querySelector('[name="shareText"]').value =
+      store.name +
+      "에서 함께해요. " +
+      page.selectedOptions[0].textContent +
+      "\n픽업 안내 " +
+      store.hours +
+      " · " +
+      store.address +
+      "\n" +
+      url.href;
+    dlg.querySelector("[data-qr]").src =
+      "/api/qr?" + new URLSearchParams({ store: id, source, page: page.value });
+  }
+  async function copyShare() {
+    const field = dlg.querySelector('[name="shareText"]');
+    try {
+      await navigator.clipboard.writeText(field.value);
+      helpers.toast("안내문과 링크를 복사했습니다.");
+    } catch {
+      field.focus();
+      field.select();
+      helpers.toast("선택한 안내문을 복사해 주세요.");
+    }
+  }
+  function broadcastDetail(id) {
+    const b = find(shows, id);
+    const next =
+      {
+        scheduled: ["rehearsal", "live"],
+        rehearsal: ["live", "scheduled"],
+        live: ["paused", "ended"],
+        paused: ["live", "ended"],
+        ended: ["processing", "vod"],
+        processing: ["vod"],
+        vod: [],
+      }[b.state] || [];
+    const content =
+      note("시연 방송 · 샘플 영상 사용") +
+      facts([
+        ["방송 상태", label(b.state)],
+        ["편성 시각", time(b.start)],
+        ["회차 상품", (b.productIds || []).map(productName).join(", ")],
+        ["참여 점포", (b.storeIds || []).map(storeName).join(", ")],
+      ]);
+    const offers = Array.isArray(b.offers) ? b.offers : [];
+    const prices = (b.productIds || []).map((pid) => {
+      const offer = offers.find((o) => same(o.productId, pid)),
+        p = find(products, pid);
+      return [
+        text(productName(pid)),
+        text(won(offer?.price ?? p?.live)),
+        offer?.limit == null
+          ? "배정 재고까지"
+          : text(count(offer.limit)) + "개",
+      ];
+    });
+    open(
+      b.title,
+      content +
+        table(["회차 상품", "특가", "판매 한도"], prices) +
+        (next.length
+          ? form(
+              "broadcastState",
+              hidden("broadcastId", id) +
+                field(
+                  "방송 상태 변경",
+                  select(
+                    "state",
+                    next.map((k) => [k, label(k)]),
+                  ),
+                  true,
+                ),
+              "상태 변경",
+            )
+          : "") +
+        (b.state === "live"
+          ? button("liveMessage", "방송 시작 알림 작성", id)
+          : ""),
+    );
+  }
+  let messageDraft;
+  function compose(memberId = "", orderId = "", broadcastId = "") {
+    const order = find(orders, orderId),
+      selected = order ? [order.userId] : memberId ? [memberId] : [];
+    if (order && !approvedTemplates.length)
+      return open(
+        "주문 안내",
+        note(
+          "승인된 정보성 템플릿이 없습니다. 본사 운영 설정에서 템플릿을 확인해 주세요.",
+        ),
+      );
+    const regionChoices = [
+      ...new Set(stores.map((s) => s.region).filter(Boolean)),
+    ].map((v) => [v, v]);
+    const fields =
+      field(
+        "메시지 목적",
+        select(
+          "purpose",
+          [
+            ["promo", "광고 · 상품 홍보"],
+            ...(admin ? [["live", "광고 · 방송 시작"]] : []),
+            ...(approvedTemplates.length ? [["info", "정보 · 주문 안내"]] : []),
+          ],
+          order ? "info" : broadcastId ? "live" : "promo",
+        ),
+      ) +
+      field(
+        "채널",
+        select(
+          "channel",
+          [
+            ["kakao", "카카오 광고성 메시지"],
+            ["push", "앱 푸시"],
+            ["alimtalk", "정보성 알림톡"],
+          ],
+          order ? "alimtalk" : "kakao",
+        ),
+      ) +
+      field(
+        "대상 점포",
+        select(
+          "storeId",
+          admin ? [["", "전체 점포"], ...storeChoices] : storeChoices,
+          order?.storeId || (!admin ? u.storeId : ""),
+        ),
+      ) +
+      (admin
+        ? field(
+            "대상 지역",
+            select("region", [["", "전체 지역"], ...regionChoices]),
+          )
+        : "") +
+      field(
+        "방송 회차",
+        select(
+          "broadcastId",
+          [["", "해당 없음"], ...shows.map((b) => [b.id, b.title])],
+          broadcastId,
+        ),
+      ) +
+      field(
+        "관련 주문",
+        select(
+          "orderId",
+          [
+            ["", "해당 없음"],
+            ...orders.map((o) => [o.id, o.customer + " · " + o.id]),
+          ],
+          orderId,
+        ),
+      ) +
+      checkField(
+        "선택 회원 (미선택 시 대상 전체)",
+        "userIds",
+        members.map((m) => [m.id, m.name]),
+        selected,
+      ) +
+      '<div class="op-wide op-fields" data-template-fields hidden>' +
+      field(
+        "정보성 알림톡 템플릿",
+        select(
+          "template",
+          approvedTemplates.map((t) => [t.key, messageTemplates[t.key][0]]),
+        ),
+        true,
+      ) +
+      "</div>" +
+      field(
+        "발송 내용",
+        area(
+          "body",
+          order
+            ? messageTemplates.order[1]
+            : broadcastId
+              ? "콘브리오 본사 라이브가 시작되었습니다."
+              : "",
+        ),
+        true,
+      ) +
+      field(
+        "시연 예약 시각 (선택 · 한국시간)",
+        input("schedule", "", "datetime-local", ""),
+        true,
+      ) +
+      (admin
+        ? '<label class="op-check op-wide"><input name="subscribersOnly" type="checkbox">방송 시작 안내를 해당 회차 알림 신청자에게만 보내기</label>'
+        : "") +
+      '<label class="op-check op-wide"><input name="simulateFailure" type="checkbox">발송 실패 시나리오 테스트</label>';
+    open(
+      "메시지 작성",
+      note("시뮬레이션 · 실제 발송 없음") +
+        form("messagePreview", fields, "대상 · 내용 미리보기"),
+    );
+    syncTemplate();
+  }
+  function syncTemplate() {
+    const form = dlg.querySelector("form"),
+      info = form.elements.purpose.value === "info",
+      body = form.elements.body,
+      channel = form.elements.channel;
+    form.querySelector("[data-template-fields]").hidden = !info;
+    for (const opt of channel.options)
+      opt.disabled = info ? opt.value !== "alimtalk" : opt.value === "alimtalk";
+    if (info) {
+      if (!body.readOnly) body.dataset.promoBody = body.value;
+      body.readOnly = true;
+      channel.value = "alimtalk";
+      body.value =
+        approvedTemplates.find((t) => t.key === form.elements.template.value)
+          ?.body || "";
+    } else {
+      if (body.readOnly) body.value = body.dataset.promoBody || "";
+      body.readOnly = false;
+      if (channel.value === "alimtalk") channel.value = "kakao";
+    }
+  }
+  function messageReview(draft, preview) {
+    messageDraft = draft;
+    const excluded =
+      Object.entries(preview.excluded || {})
+        .map(([k, v]) => k + " " + count(v) + "명")
+        .join(", ") || "없음";
+    open(
+      "발송 미리보기",
+      facts([
+        ["선택 회원", count(preview.selected) + "명"],
+        ["실제 발송 가능", count(preview.eligible) + "명"],
+        ["제외 사유", excluded],
+        ["발송 채널", label(draft.channel)],
+        [
+          "예상 비용",
+          preview.cost == null ? "발송사 연결 후 계산" : won(preview.cost),
+        ],
+        ["예약", draft.schedule ? time(draft.schedule) : "즉시 시연"],
+      ]) +
+        note(draft.body) +
+        '<div class="op-formfoot">' +
+        button("close", "닫기") +
+        (preview.eligible
+          ? button("sendMessage", "시연 발송 확정", "", "primary")
+          : "") +
+        '</div><p class="op-feedback" role="alert"></p>',
+    );
+  }
+  function confirmed(action, title, body, params, caption) {
+    const inputs = Object.entries(params)
+      .map(([k, v]) => hidden(k, v))
+      .join("");
+    open(
+      title,
+      note(body) + form(action, inputs, caption, button("close", "돌아가기")),
+    );
+  }
+  function drawer() {
+    const side = scope.querySelector(".op-side"),
+      showing = side.classList.toggle("open");
+    scope.querySelector(".op-veil").classList.toggle("open", showing);
+    scope
+      .querySelector(".op-hamb")
+      .setAttribute("aria-expanded", String(showing));
+    if (showing) side.querySelector("a")?.focus();
+    else scope.querySelector(".op-hamb").focus();
+  }
+  function error(target, msg) {
+    const status =
+      target.querySelector(".op-feedback") ||
+      scope.querySelector(".op-global-error");
+    status.textContent = msg || "처리 중 문제가 발생했습니다.";
+    helpers.toast(msg || "요청을 처리할 수 없습니다.");
+  }
+  scope.addEventListener(
+    "click",
+    async (event) => {
+      const trigger = event.target.closest("[data-do]");
+      if (!trigger || !scope.contains(trigger)) return;
+      const { do: action, id } = trigger.dataset;
+      if (action === "close") return dlg.close();
+      if (action === "drawer") return drawer();
+      if (action === "navigate") {
+        if (scope.querySelector(".op-side.open")) drawer();
+        location.hash = "#ops/" + id;
+        return;
+      }
+      try {
+        switch (action) {
+          case "member":
+            return memberDetail(id);
+          case "order":
+            return orderDetail(id);
+          case "product":
+            return productForm(id);
+          case "allocation":
+            return allocationForm(id);
+          case "receive":
+            return receiveForm(id);
+          case "settleDetail":
+            return settlementDetail(id);
+          case "supplierDetail": {
+            const s = find(data.ops.supplierSettlements, id);
+            return open(
+              "공급사 정산",
+              facts([
+                ["공급사", s.supplier],
+                ["상품", s.name],
+                ["입고점", storeName(s.storeId)],
+                ["검수 수량", s.quantity],
+                ["개당 공급가", won(s.unitCost)],
+                ["정산액", won(s.total)],
+              ]) + settlementForm("settleSupplier", s),
+            );
+          }
+          case "store":
+            return storeForm(id);
+          case "coupon":
+            return couponForm(id);
+          case "template":
+            return templateForm(id);
+          case "supplier": {
+            const s = (data.ops.supplierDetails || []).find(
+              (x) => x.name === id,
+            );
+            return open(
+              id ? "공급사 수정" : "공급사 등록",
+              form(
+                "supplier",
+                field(
+                  "공급사명",
+                  input(
+                    "name",
+                    id,
+                    "text",
+                    id ? "required readonly" : "required",
+                  ),
+                ) +
+                  field(
+                    "발주 연락처",
+                    input("contact", s?.contact, "text", 'maxlength="120"'),
+                  ),
+                "공급사 저장",
+              ),
+            );
+          }
+          case "storeShare":
+            return shareForm(id);
+          case "copyShare":
+            return await copyShare();
+          case "newShow":
+            return broadcastForm();
+          case "show":
+            return broadcastDetail(id);
+          case "compose":
+            return compose(id);
+          case "messageHistory": {
+            const m = find(messages, id),
+              history = m.history?.length ? m.history : [m];
+            return open(
+              "발송 시도 이력",
+              note(m.body) +
+                table(
+                  ["시각", "결과", "사유"],
+                  history.map((a) => [
+                    text(time(a.created)),
+                    text(
+                      a.status === "scheduled" ? "발송 예약" : label(a.status),
+                    ),
+                    text(a.reason || "—"),
+                  ]),
+                ),
+            );
+          }
+          case "orderMessage":
+            return compose("", id);
+          case "liveMessage":
+            return compose("", "", id);
+          case "sendMessage":
+            if (!messageDraft) return;
+            trigger.disabled = true;
+            return await finish(
+              "message",
+              messageDraft,
+              "시연 메시지 결과를 기록했습니다.",
+            );
+          case "prepare":
+            return confirmed(
+              "prepare",
+              "픽업 준비 완료",
+              "같은 수령 묶음의 검수 완료 수량을 확인하고 준비 알림을 기록합니다.",
+              { groupId: id },
+              "준비 완료",
+            );
+          case "missed":
+            return confirmed(
+              "missed",
+              "미수령 처리",
+              "이 수령 묶음을 미수령으로 기록합니다.",
+              { groupId: id },
+              "미수령 확정",
+            );
+          case "retry":
+            return confirmed(
+              "retry",
+              "시연 재발송",
+              "실패한 시연 메시지의 발송 요건을 다시 확인합니다.",
+              { id },
+              "재시도",
+            );
+          case "refund":
+            return confirmed(
+              "refund",
+              "환불 승인",
+              "주문과 정산에 환불 금액을 반영합니다.",
+              { id },
+              "환불 승인",
+            );
+          case "reply": {
+            const ticket = find(tickets, id);
+            return open(
+              "문의 답변",
+              note(ticket.body) +
+                form(
+                  "reply",
+                  hidden("id", id) +
+                    field("답변", area("reply", ticket.reply), true),
+                  "답변 저장",
+                ),
+            );
+          }
+          case "supplyRequest":
+            return open(
+              "점포 요청 · " + productName(id),
+              form(
+                "supplyRequest",
+                hidden("productId", id) +
+                  field(
+                    "요청 점포",
+                    select("storeId", storeChoices, u.storeId),
+                  ) +
+                  field("요청 내용", area("body"), true),
+                "요청 등록",
+              ),
+            );
+          case "requestRefund": {
+            const order = find(orders, id);
+            return open(
+              "환불 요청",
+              form(
+                "refundRequest",
+                hidden("orderId", id) +
+                  field(
+                    "상품",
+                    select(
+                      "productId",
+                      order.items
+                        .filter((i) => i.quantity > (i.refunded || 0))
+                        .map((i) => [
+                          i.productId,
+                          i.name +
+                            " · 잔여 " +
+                            (i.quantity - (i.refunded || 0)) +
+                            "개",
+                        ]),
+                    ),
+                  ) +
+                  field("요청 수량", number("quantity", 1, 1)),
+                "환불 요청",
+              ),
+            );
+          }
+        }
+      } catch (err) {
+        trigger.disabled = false;
+        error(dlg.open ? dlg : view, err.message);
+      }
+    },
+    { signal },
+  );
+  scope.addEventListener(
+    "submit",
+    async (event) => {
+      const frm = event.target.closest("form[data-form]");
+      if (!frm) return;
+      event.preventDefault();
+      const submit = frm.querySelector('[type="submit"]');
+      if (submit.disabled) return;
+      submit.disabled = true;
+      const payload = new FormData(frm),
+        obj = Object.fromEntries(payload.entries()),
+        action = frm.dataset.form;
+      try {
+        for (const k of [
+          "handling",
+          "extra",
+          "reward",
+          "regular",
+          "member",
+          "live",
+          "stock",
+          "received",
+          "damaged",
+          "missing",
+          "quantity",
+          "amount",
+        ])
+          if (k in obj) obj[k] = Number(obj[k]);
+        for (const k of ["enabled", "invited", "disabled", "approved"])
+          if (k in obj) obj[k] = obj[k] === "yes";
+        for (const k of ["deadline", "start", "schedule"])
+          if (obj[k]) obj[k] = isoKst(obj[k]);
+        if (["product", "broadcast"].includes(action)) {
+          obj.storeIds = payload.getAll("storeIds");
+          obj.keepAllocations =
+            action === "product" &&
+            Boolean(obj.id) &&
+            !payload.has("editAllocations");
+          if (!obj.storeIds.length && !obj.keepAllocations)
+            throw Error("참여할 픽업점을 선택하세요.");
+        }
+        if (action === "product") {
+          obj.unitCost = obj.unitCost === "" ? null : Number(obj.unitCost);
+          obj.comparison = payload.has("useComparison")
+            ? {
+                source: obj.compSource,
+                url: obj.compUrl,
+                price: Number(obj.compPrice),
+                shipping: Number(obj.compShipping),
+                unit: obj.compUnit,
+                conditions: obj.compConditions,
+                checkedAt: isoKst(obj.compCheckedAt),
+                verified: payload.has("compVerified"),
+              }
+            : null;
+          for (const name of Object.keys(obj))
+            if (name.startsWith("comp") && name !== "comparison")
+              delete obj[name];
+          if (
+            obj.comparison?.verified &&
+            obj.comparison.unit.trim() !== obj.unit.trim()
+          )
+            throw Error(
+              "검증한 비교 구성을 판매 상품의 구성 · 단위와 일치시켜 주세요.",
+            );
+        }
+        if (action === "broadcast") {
+          obj.productIds = payload.getAll("productIds");
+          if (!obj.productIds.length) throw Error("방송 상품을 선택하세요.");
+          obj.offers = [];
+          for (const [index, p] of products.entries()) {
+            if (!obj.productIds.includes(p.id)) continue;
+            const price = payload.get("offerPrice" + index),
+              limit = payload.get("offerLimit" + index);
+            if (price || limit)
+              obj.offers.push({
+                productId: p.id,
+                price: price ? Number(price) : p.live,
+                limit: limit ? Number(limit) : null,
+              });
+          }
+          for (const name of Object.keys(obj))
+            if (/^offer(?:Price|Limit)\d+$/.test(name)) delete obj[name];
+        }
+        if (action === "procureConfirm") {
+          return confirmed(
+            "procure",
+            "공구 마감 · 발주 확정",
+            storeName(obj.storeId) +
+              "의 판매 회차를 마감하고 주문 수량을 공급사별 발주에 반영합니다.",
+            obj,
+            "마감 후 발주 확정",
+          );
+        }
+        if (action === "procure") {
+          obj.close = true;
+          if (!obj.storeId) delete obj.storeId;
+        }
+        if (action === "messagePreview") {
+          obj.userIds = payload.getAll("userIds");
+          if (!obj.userIds.length) delete obj.userIds;
+          obj.simulateFailure = payload.has("simulateFailure");
+          obj.subscribersOnly =
+            obj.purpose === "live" && payload.has("subscribersOnly");
+          if (obj.purpose !== "info") delete obj.template;
+          ["orderId", "broadcastId", "region", "storeId", "schedule"].forEach(
+            (k) => {
+              if (!obj[k]) delete obj[k];
+            },
+          );
+          obj.key = crypto.randomUUID();
+          if (
+            obj.purpose === "info" &&
+            (!obj.orderId || obj.channel !== "alimtalk")
+          )
+            throw Error("주문 안내는 관련 주문과 정보성 알림톡을 선택하세요.");
+          if (obj.purpose !== "info" && obj.channel === "alimtalk")
+            throw Error("광고 안내는 광고성 메시지 또는 앱 푸시를 선택하세요.");
+          if (obj.purpose === "live" && !obj.broadcastId)
+            throw Error("진행 중인 방송 회차를 선택하세요.");
+          return messageReview(obj, await post("messagePreview", obj));
+        }
+        if (action === "pickup") obj.code = String(obj.code).trim();
+        const done = {
+          product: "상품을 저장했습니다.",
+          allocation: "점포 배정을 저장했습니다.",
+          procure: "발주를 확정했습니다.",
+          receive: "입고 검수를 기록했습니다.",
+          prepare: "픽업 준비를 완료했습니다.",
+          pickup: "수령을 확인했습니다.",
+          settle: "정산 상태를 저장했습니다.",
+          reply: "답변을 저장했습니다.",
+          settings: "정산 정책을 저장했습니다.",
+          refundRequest: "환불을 요청했습니다.",
+        };
+        await finish(action, obj, done[action] || "변경 사항을 반영했습니다.");
+      } catch (err) {
+        error(frm, err.message);
+      } finally {
+        submit.disabled = false;
+      }
+    },
+    { signal },
+  );
+  scope.addEventListener(
+    "input",
+    (event) => {
+      if (
+        [
+          "memberSearch",
+          "storeSearch",
+          "inviteSearch",
+          "consentSearch",
+          "sourceSearch",
+        ].includes(event.target.name)
+      )
+        drawMembers();
+      if (["orderSearch", "orderState"].includes(event.target.name))
+        drawOrders();
+      if (
+        ["settleStart", "settleEnd", "settleStore"].includes(event.target.name)
+      )
+        drawSettlements();
+      if (["shareSource", "sharePage"].includes(event.target.name))
+        updateShare();
+      if (event.target.name === "editAllocations")
+        dlg.querySelector("[data-allocation-fields]").hidden =
+          !event.target.checked;
+      if (event.target.name === "useComparison") {
+        const group = dlg.querySelector("[data-comparison-fields]");
+        group.hidden = group.disabled = !event.target.checked;
+      }
+      if (["purpose", "template"].includes(event.target.name)) syncTemplate();
+      if (
+        event.target.name === "productIds" &&
+        event.target.closest("[data-offer]")
+      )
+        event.target
+          .closest("[data-offer]")
+          .querySelector(".op-fields").hidden = !event.target.checked;
+      if (
+        event.target.name === "kind" &&
+        event.target.closest('[data-form="coupon"]')
+      )
+        syncCoupon();
+      if (
+        event.target.name === "key" &&
+        event.target.closest('[data-form="template"]')
+      ) {
+        const t = (data.ops.templates || []).find(
+            (x) => x.key === event.target.value,
+          ),
+          f = event.target.form;
+        f.elements.body.value =
+          t?.body || messageTemplates[event.target.value][1];
+        f.elements.approved.value = t?.approved ? "yes" : "no";
+      }
+    },
+    { signal },
+  );
+  scope.addEventListener(
+    "keydown",
+    (event) => {
+      if (
+        event.key === "Escape" &&
+        !dlg.open &&
+        scope.querySelector(".op-side.open")
+      )
+        drawer();
+    },
+    { signal },
+  );
+}

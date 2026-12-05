@@ -1,0 +1,412 @@
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import { createReadStream, statSync, existsSync, readFileSync } from "node:fs";
+import { resolve, extname, sep } from "node:path";
+import { randomUUID, timingSafeEqual } from "node:crypto";
+import QRCode from "qrcode";
+import { rows, one, run, atomic, demo } from "./db.ts";
+import { action, authorize, getUser } from "./actions.ts";
+import { AppError, brand, state, ensure } from "./model.ts";
+import { drainScheduled } from "./messages.ts";
+
+const port = Number(process.env.PORT || 3096),
+  host = process.env.HOST || "127.0.0.1";
+const publicDir = resolve("public");
+const origin = new URL(
+  process.env.PUBLIC_BASE_URL || "http://localhost:" + port,
+).origin;
+const shutdownKey = process.env.CONBRIO_STOP_TOKEN;
+const types: Record<string, string> = {
+  ".css": "text/css",
+  ".js": "text/javascript",
+  ".webp": "image/webp",
+  ".jpg": "image/jpeg",
+  ".svg": "image/svg+xml",
+  ".mp4": "video/mp4",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+};
+const esc = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ]!,
+  );
+const sources = new Set([
+  "direct",
+  "storeqr",
+  "bagqr",
+  "kakao",
+  "karrot",
+  "partner",
+  "referral",
+  "push",
+  "share",
+]);
+const cookie = (k: string, v: string, age = 2592000) =>
+  k +
+  "=" +
+  encodeURIComponent(v) +
+  "; Path=/; SameSite=Lax; HttpOnly; Max-Age=" +
+  age +
+  (origin.startsWith("https:") ? "; Secure" : "");
+function reply(res: ServerResponse, status: number, result: unknown) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  res.end(JSON.stringify(result));
+}
+async function body(req: IncomingMessage) {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const p of req) {
+    size += p.length;
+    ensure(size <= 950000, "파일이 너무 큽니다.", 413);
+    parts.push(p);
+  }
+  try {
+    const b = JSON.parse(Buffer.concat(parts).toString());
+    ensure(
+      b && typeof b === "object" && !Array.isArray(b),
+      "입력 형식을 확인해 주세요.",
+    );
+    return b;
+  } catch {
+    throw new AppError(400, "JSON 입력을 확인해 주세요.");
+  }
+}
+const server = createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url || "/", origin),
+      path = url.pathname,
+      query = url.searchParams;
+    const cookies = Object.fromEntries(
+      (req.headers.cookie || "").split(";").map((c) => {
+        const [k, ...v] = c.trim().split("=");
+        return [k, decodeURIComponent(v.join("="))];
+      }),
+    );
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    if (path === "/health" && req.method === "GET") {
+      reply(res, 200, {
+        service: "conbrio",
+        mode: demo ? "demo" : "production",
+        pid: process.pid,
+      });
+      return;
+    }
+    if (path === "/internal/stop" && req.method === "POST") {
+      const key = req.headers["x-conbrio-stop"];
+      ensure(
+        shutdownKey &&
+          typeof key === "string" &&
+          Buffer.byteLength(key) === Buffer.byteLength(shutdownKey) &&
+          timingSafeEqual(Buffer.from(key), Buffer.from(shutdownKey)) &&
+          ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
+            req.socket.remoteAddress || "",
+          ),
+        "종료 권한이 없습니다.",
+        403,
+      );
+      res.setHeader("Connection", "close");
+      reply(res, 200, { stopping: true });
+      server.close(() => process.exit(0));
+      setTimeout(() => server.closeAllConnections(), 400).unref();
+      return;
+    }
+    const user = getUser(cookies.sid || "");
+    if (path === "/api/action" && req.method === "POST") {
+      if (req.headers.origin) {
+        const from = new URL(req.headers.origin);
+        ensure(
+          from.origin === origin ||
+            (demo &&
+              ["127.0.0.1", "localhost"].includes(from.hostname) &&
+              from.port === String(port)),
+          "요청 출처를 확인해 주세요.",
+          403,
+        );
+      }
+      ensure(
+        req.headers["content-type"]?.startsWith("application/json"),
+        "JSON 요청만 가능합니다.",
+        415,
+      );
+      const b = await body(req);
+      if (["login", "signin", "signup", "logout"].includes(b.action)) {
+        const session = atomic(() =>
+          authorize(
+            b,
+            cookies.sid || "",
+            cookies.refStore || query.get("store") || "",
+            cookies.source || "direct",
+          ),
+        );
+        res.setHeader(
+          "Set-Cookie",
+          cookie("sid", session.token, session.token ? 2592000 : 0),
+        );
+        reply(res, 200, { ok: true });
+        return;
+      }
+      const result = atomic(() => action(user, b));
+      reply(res, 200, { ok: true, ...result });
+      return;
+    }
+    ensure(
+      req.method === "GET" || req.method === "HEAD",
+      "허용되지 않은 요청입니다.",
+      405,
+    );
+    if (path === "/api/state") {
+      const data = state(user, query.get("store"));
+      reply(res, 200, data);
+      return;
+    }
+    if (path === "/api/settlements.csv") {
+      ensure(
+        user && ["admin", "owner"].includes(user.role),
+        "운영 권한이 필요합니다.",
+        403,
+      );
+      const supplier = query.get("kind") === "supplier";
+      ensure(
+        !supplier || user.role === "admin",
+        "공급사 정산은 본사에서 조회합니다.",
+        403,
+      );
+      const records = rows(
+        "SELECT * FROM " +
+          (supplier ? "supplierSettlements" : "settlements") +
+          (user.role === "owner" ? " WHERE storeId=?" : ""),
+        ...(user.role === "owner" ? [user.storeId] : []),
+      ).filter(
+        (r) =>
+          (!query.get("store") || r.storeId === query.get("store")) &&
+          (!query.get("start") || r.date >= query.get("start")!) &&
+          (!query.get("end") || r.date <= query.get("end")!),
+      );
+      const keys = supplier
+        ? [
+            "id",
+            "supplier",
+            "storeId",
+            "date",
+            "name",
+            "quantity",
+            "unitCost",
+            "total",
+            "status",
+          ]
+        : [
+            "id",
+            "storeId",
+            "groupId",
+            "date",
+            "handling",
+            "extra",
+            "reward",
+            "adjustment",
+            "total",
+            "status",
+          ];
+      const csv = (v: unknown) =>
+        '"' +
+        (typeof v === "string" && /^[=+@\-\t\r]/.test(v) ? "'" : "") +
+        String(v ?? "").replaceAll('"', '""') +
+        '"';
+      res.writeHead(200, {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": "attachment; filename=conbrio-settlements.csv",
+        "Cache-Control": "no-store",
+      });
+      res.end(
+        "\ufeff" +
+          [
+            keys.map(csv).join(","),
+            ...records.map((r) => keys.map((k) => csv(r[k])).join(",")),
+          ].join("\r\n"),
+      );
+      return;
+    }
+    if (path === "/api/qr") {
+      let target = "";
+      if (query.has("code")) {
+        ensure(
+          user &&
+            one(
+              "SELECT id FROM pickupGroups WHERE code=? AND userId=?",
+              query.get("code"),
+              user.id,
+            ),
+          "내 수령번호만 조회할 수 있습니다.",
+          403,
+        );
+        target = query.get("code")!;
+      } else {
+        const sid = query.get("store") || "";
+        ensure(
+          one("SELECT id FROM stores WHERE id=?", sid),
+          "점포를 선택해 주세요.",
+        );
+        const u = new URL(origin);
+        u.searchParams.set("store", sid);
+        u.searchParams.set(
+          "source",
+          sources.has(query.get("source") || "")
+            ? query.get("source")!
+            : "storeqr",
+        );
+        if (demo) u.searchParams.set("invite", "UNJEONG");
+        const page = query.get("page") || "shop";
+        const [kind, entity] = page.split("/");
+        if (
+          page === "shop" ||
+          (kind === "live" &&
+            entity &&
+            one("SELECT id FROM broadcasts WHERE id=?", entity)) ||
+          (kind === "product" &&
+            entity &&
+            one(
+              "SELECT productId FROM allocations WHERE storeId=? AND productId=?",
+              sid,
+              entity,
+            ))
+        )
+          u.hash = page;
+        target = u.href;
+      }
+      const svg = await QRCode.toString(target, { type: "svg", margin: 2 });
+      res.writeHead(200, {
+        "Content-Type": "image/svg+xml",
+        "Cache-Control": "no-store",
+      });
+      res.end(svg);
+      return;
+    }
+    if (path === "/") {
+      const sid = query.get("store") || "",
+        shop = one("SELECT * FROM stores WHERE id=?", sid);
+      if (demo && req.method === "GET") {
+        const visitor = cookies.visitor || randomUUID(),
+          source = query.get("source") || "direct",
+          seen = cookies.source || "";
+        const attrs = [cookie("visitor", visitor)];
+        if (!seen || seen === "direct") {
+          attrs.push(cookie("source", sources.has(source) ? source : "direct"));
+          if (shop) attrs.push(cookie("refStore", sid));
+        }
+        run(
+          "INSERT OR IGNORE INTO visits VALUES (?,?,?)",
+          visitor,
+          shop?.id || "unjeong",
+          sources.has(source) ? source : "direct",
+        );
+        res.setHeader("Set-Cookie", attrs);
+      }
+      const share = new URL(origin);
+      for (const k of ["store", "source", "invite", "broadcast", "product"])
+        if (query.get(k))
+          share.searchParams.set(k, query.get(k)!.slice(0, 100));
+      const entity = query.get("product")
+        ? one(
+            "SELECT name AS title FROM products WHERE id=?",
+            query.get("product"),
+          )
+        : query.get("broadcast")
+          ? one(
+              "SELECT title FROM broadcasts WHERE id=? AND state!='rehearsal'",
+              query.get("broadcast"),
+            )
+          : null;
+      const title =
+        brand.name +
+        " · " +
+        (entity?.title ||
+          (shop ? shop.name + " 오늘의 공동구매" : brand.slogan));
+      const desc =
+        "본사 라이브와 제철 공동구매를 한곳에서. " +
+        (shop ? shop.name : "우리 동네 픽업점") +
+        "에서 편하게 찾아가세요.";
+      const html = readFileSync(resolve(publicDir, "index.html"), "utf8")
+        .replaceAll("{{title}}", esc(title))
+        .replaceAll("{{description}}", esc(desc))
+        .replaceAll("{{origin}}", esc(origin))
+        .replaceAll("{{url}}", esc(share.href))
+        .replaceAll("{{brand}}", esc(brand.name))
+        .replaceAll("{{color}}", brand.color)
+        .replaceAll("{{slogan}}", esc(brand.slogan))
+        .replaceAll("{{logo}}", esc(brand.logo));
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-cache",
+      });
+      res.end(req.method === "HEAD" ? undefined : html);
+      return;
+    }
+    const asset = resolve(publicDir, "." + decodeURIComponent(path));
+    ensure(
+      asset.startsWith(publicDir + sep) &&
+        types[extname(asset)] &&
+        existsSync(asset),
+      "페이지를 찾을 수 없습니다.",
+      404,
+    );
+    const stats = statSync(asset);
+    ensure(stats.isFile(), "파일을 찾을 수 없습니다.", 404);
+    const range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
+    const start = range ? Number(range[1]) : 0,
+      end =
+        range && range[2]
+          ? Math.min(stats.size - 1, Number(range[2]))
+          : stats.size - 1;
+    ensure(start <= end && start >= 0, "요청한 범위를 확인해 주세요.", 416);
+    res.writeHead(range ? 206 : 200, {
+      "Content-Type": types[extname(asset)],
+      "Accept-Ranges": "bytes",
+      "Content-Length": end - start + 1,
+      ...(range
+        ? { "Content-Range": "bytes " + start + "-" + end + "/" + stats.size }
+        : {}),
+    });
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    createReadStream(asset, { start, end })
+      .on("error", () => res.destroy())
+      .pipe(res);
+  } catch (e) {
+    if (!(e instanceof AppError)) console.error(e);
+    if (!res.headersSent)
+      reply(res, e instanceof AppError ? e.status : 500, {
+        error:
+          e instanceof AppError ? e.message : "처리 중 오류가 발생했습니다.",
+      });
+    else res.end();
+  }
+});
+server.on("error", (e) => {
+  console.error("서버 시작 실패", e.message);
+  process.exit(1);
+});
+server.listen(port, host, () =>
+  console.log(
+    "콘브리오 " + (demo ? "시연" : "운영") + " · http://" + host + ":" + port,
+  ),
+);
+if (demo)
+  setInterval(() => {
+    try {
+      atomic(drainScheduled);
+    } catch (e) {
+      console.error("예약 처리 실패", e);
+    }
+  }, 15000).unref();
