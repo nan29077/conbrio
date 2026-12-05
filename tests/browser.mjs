@@ -133,7 +133,18 @@ try {
       );
     }
     await page.getByRole("link", { name: "본사에 가맹 상담하기" }).click();
-    await page.getByRole("button", { name: "로그인하고 상담하기" }).waitFor();
+    await page.getByRole("button", { name: "본사에 상담 신청" }).waitFor();
+    if (w === 1440) {
+      // 비회원도 가맹 상담을 접수할 수 있다.
+      await page.locator('.partner-inquiry input[name="name"]').fill("시연 예비점주");
+      await page.locator('.partner-inquiry input[name="phone"]').fill("010-2222-3333");
+      await page.getByLabel("희망 지역").fill("파주 운정");
+      await page.getByLabel("매장 상황과 궁금한 점").fill("저녁 픽업 운영 문의");
+      await page.locator('input[name="agree"]').check();
+      await page.getByRole("button", { name: "본사에 상담 신청" }).click();
+      await page.getByText("가맹 상담이 접수됐어요.").waitFor();
+      await page.keyboard.press("Escape");
+    }
     await page.goto(f.base + "/");
     await page.getByRole("link", { name: "구매자 바로가기" }).click();
     await page.locator(".buyer-shortcuts").waitFor();
@@ -264,8 +275,13 @@ try {
   await page
     .getByLabel("매장 상황과 궁금한 점")
     .fill("주말 픽업 가능 시간을 알고 싶습니다.");
-  await page.getByRole("button", { name: "본사에 문의 등록" }).click();
-  await page.getByText("가맹 상담 · 파주", { exact: false }).first().waitFor();
+  await page.locator('.partner-inquiry input[name="phone"]').fill("01044445555");
+  await page.locator('input[name="agree"]').check();
+  await page.getByRole("button", { name: "본사에 상담 신청" }).click();
+  await page.getByText("가맹 상담이 접수됐어요.").waitFor();
+  await page.goto(f.base + "/#inbox");
+  await page.getByText("가맹 상담 접수", { exact: true }).waitFor();
+  await page.locator('.head-acts a[href="#inbox"] .qty-badge').waitFor({ state: "detached" });
   await page.goto(f.base + "/#product/1");
   await page.locator("form[data-shop-form=add] button.btn.primary").click();
   await page.goto(f.base + "/#cart");
@@ -280,6 +296,15 @@ try {
   await page.waitForFunction(
     () => document.querySelector("video")?.currentTime > 0,
   );
+  // 라이브 채팅을 보내면 목록에 내 채팅으로 표시된다.
+  await page.locator(".chat-line").first().waitFor();
+  await page.getByLabel("채팅 입력").fill("브라우저 테스트 채팅");
+  await page.getByLabel("채팅 입력").press("Enter");
+  await page.locator(".chat-line.mine", { hasText: "브라우저 테스트 채팅" }).waitFor();
+  // 찜하기는 찜한 상품 페이지에 모인다.
+  await page.locator('.product [data-shop="wish"]').first().click();
+  await page.goto(f.base + "/#wish");
+  await page.locator(".products .product").first().waitFor();
   for (const role of ["owner", "admin"]) {
     const ctx = await browser.newContext({
         viewport: { width: 360, height: 800 },

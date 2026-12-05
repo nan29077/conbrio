@@ -8,6 +8,7 @@ import {
   now,
   day,
   pickupCode,
+  notice,
   type Row,
 } from "./db.ts";
 import {
@@ -243,6 +244,12 @@ export function buy(user: Row, input: Row, commit: boolean) {
       });
     }
     notifyOrder(order, "order", "주문이 접수되었습니다. 수령일 " + date);
+    notice(
+      user.id,
+      "주문 접수",
+      contents.map((l) => l.name).join(", ") + " 주문이 접수됐어요. 수령일 " + date + " · 수령번호 " + group.code,
+      "#orders",
+    );
     orders.push({
       ...order,
       code: group.code,
@@ -422,6 +429,12 @@ export function fulfill(user: Row, b: Row) {
       "픽업 준비가 완료됐습니다. 수령번호 " + group.code,
       group.id + ":" + pending.map((o) => o.id).join(","),
     );
+    notice(
+      group.userId,
+      "픽업 준비 완료",
+      "주문하신 상품이 준비됐어요. 수령번호 " + group.code + "를 보여주세요.",
+      "#orders",
+    );
   } else if (pickup) {
     ensure(
       group.status === "ready",
@@ -464,6 +477,7 @@ export function fulfill(user: Row, b: Row) {
       total: settings.handling + extra + reward,
       status: "pending",
     });
+    notice(group.userId, "수령 완료", "오늘도 콘브리오와 함께해 주셔서 고마워요.", "#orders");
   } else {
     ensure(
       ["paid", "ready"].includes(group.status) && date <= day(),
@@ -471,6 +485,12 @@ export function fulfill(user: Row, b: Row) {
       409,
     );
     status = "missed";
+    notice(
+      group.userId,
+      "미수령 안내",
+      "수령일이 지난 주문이 있어요. 픽업점에 문의해 주세요.",
+      "#orders",
+    );
   }
   run(
     "UPDATE orders SET status=? WHERE groupId=? AND status!='refunded'",
@@ -509,6 +529,8 @@ export function refund(user: Row, b: Row) {
       productId: item.productId,
       quantity,
       status: "pending",
+      reason: b.reason ? str(b.reason, 300) : "",
+      created: now(),
     });
     return {};
   }
@@ -529,6 +551,12 @@ export function refund(user: Row, b: Row) {
     n * i.price - Math.floor((i.lineDiscount * n) / i.quantity);
   const amount = cumulative(i.refunded + r.quantity) - cumulative(i.refunded);
   run("UPDATE refunds SET status='approved',amount=? WHERE id=?", amount, r.id);
+  notice(
+    o.userId,
+    "환불 승인",
+    i.name + " " + r.quantity + "개 환불 " + amount.toLocaleString("ko-KR") + "원이 승인됐어요.",
+    "#orders",
+  );
   run(
     "UPDATE items SET refunded=refunded+? WHERE orderId=? AND productId=?",
     r.quantity,

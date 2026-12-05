@@ -290,6 +290,7 @@ function dashboard(u: Row) {
     supplierSettlements: admin ? rows("SELECT * FROM supplierSettlements") : [],
     supplierDetails: admin ? rows("SELECT * FROM suppliers") : [],
     coupons: admin ? rows("SELECT * FROM coupons") : [],
+    leads: admin ? rows("SELECT * FROM leads ORDER BY created DESC") : [],
     templates,
     tickets: select("tickets"),
     messages,
@@ -391,6 +392,12 @@ export function state(user: Row | undefined, requested: string | null) {
           "SELECT broadcastId FROM subscriptions WHERE userId=?",
           user.id,
         ).map((x) => x.broadcastId)
+      : [],
+    wishes: user
+      ? rows("SELECT productId FROM wishes WHERE userId=? ORDER BY created DESC", user.id).map((x) => x.productId)
+      : [],
+    notices: user
+      ? rows("SELECT id,title,body,link,created,read FROM notices WHERE userId=? ORDER BY id DESC LIMIT 60", user.id)
       : [],
     demoInvite: demo ? "UNJEONG" : "",
     ops: ops ? dashboard(user!) : null,

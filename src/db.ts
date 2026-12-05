@@ -94,6 +94,12 @@ CREATE TABLE IF NOT EXISTS coupons (code TEXT PRIMARY KEY,kind TEXT,amount INTEG
 CREATE TABLE IF NOT EXISTS suppliers (name TEXT PRIMARY KEY,contact TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS templates (key TEXT PRIMARY KEY,body TEXT,approved INTEGER);
 CREATE TABLE IF NOT EXISTS offers (broadcastId TEXT REFERENCES broadcasts,productId TEXT REFERENCES products,price INTEGER,cap INTEGER,sold INTEGER DEFAULT 0,PRIMARY KEY(broadcastId,productId));
+CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY,broadcastId TEXT,userId TEXT,name TEXT,avatar TEXT,role TEXT,body TEXT,created TEXT,hidden INTEGER DEFAULT 0,pinned INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS wishes (userId TEXT,productId TEXT,created TEXT,PRIMARY KEY(userId,productId));
+CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY,userId TEXT,title TEXT,body TEXT,link TEXT DEFAULT '',created TEXT,read INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS leads (id TEXT PRIMARY KEY,userId TEXT DEFAULT '',name TEXT,phone TEXT,region TEXT,storeType TEXT,body TEXT,status TEXT DEFAULT 'new',memo TEXT DEFAULT '',created TEXT);
+CREATE INDEX IF NOT EXISTS chat_scope ON chats(broadcastId,id);
+CREATE INDEX IF NOT EXISTS notice_scope ON notices(userId,id);
 CREATE INDEX IF NOT EXISTS order_scope ON orders(storeId,userId,status);
 CREATE INDEX IF NOT EXISTS group_scope ON pickupGroups(userId,storeId,date,status);
 `);
@@ -120,6 +126,20 @@ if (!rows("PRAGMA table_info(procurements)").some((c) => c.name === "unitCost"))
   db.exec("ALTER TABLE procurements ADD COLUMN unitCost INTEGER");
 if (!rows("PRAGMA table_info(messages)").some((c) => c.name === "templateKey"))
   db.exec("ALTER TABLE messages ADD COLUMN templateKey TEXT DEFAULT ''");
+for (const [table, field, definition] of [
+  ["refunds", "reason", "TEXT DEFAULT ''"],
+  ["refunds", "answer", "TEXT DEFAULT ''"],
+  ["refunds", "created", "TEXT DEFAULT ''"],
+  ["tickets", "created", "TEXT DEFAULT ''"],
+]) {
+  if (!rows("PRAGMA table_info(" + table + ")").some((c) => c.name === field))
+    db.exec("ALTER TABLE " + table + " ADD COLUMN " + field + " " + definition);
+}
+/** In-app notice shown in the customer's inbox (알림함). */
+export function notice(userId: string, title: string, body: string, link = "") {
+  if (!userId) return;
+  insert("notices", { userId, title, body, link, created: now() });
+}
 if (demo) {
   run(
     "INSERT OR IGNORE INTO coupons VALUES('UNJEONG','invite',0,1),('PICK500','discount',500,1)",
@@ -377,6 +397,54 @@ if (demo && !one("SELECT id FROM products WHERE id='previous-citrus'"))
         stock: 0,
         closed: 1,
       });
+  });
+if (demo && !one("SELECT id FROM chats LIMIT 1"))
+  atomic(() => {
+    const start = Date.now() - 20 * 60000;
+    const lines: [string, string, string, string, string, number][] = [
+      ["citrus", "demo-admin", "콘브리오 본사", "/media/mark.svg", "admin", 1],
+      ["citrus", "demo-neighbor", "딸기 바구니", "/media/avatar-7.webp", "customer", 0],
+      ["citrus", "demo-garam", "가람 이웃", "/media/avatar-25.webp", "customer", 0],
+      ["citrus", "demo-neighbor", "딸기 바구니", "/media/avatar-7.webp", "customer", 0],
+      ["citrus", "demo-admin", "콘브리오 본사", "/media/mark.svg", "admin", 0],
+      ["archive", "demo-garam", "가람 이웃", "/media/avatar-25.webp", "customer", 0],
+      ["archive", "demo-admin", "콘브리오 본사", "/media/mark.svg", "admin", 0],
+    ];
+    const bodies = [
+      "오늘 감귤은 수확 이틀 이내 상품만 담았어요. 받을 점포와 날짜를 꼭 확인해 주세요.",
+      "산내점 픽업으로 두 상자 담았어요!",
+      "가람점은 저녁 7시까지 수령 가능한가요?",
+      "껍질 얇은 거 너무 좋네요 🍊",
+      "가람점도 19시까지 수령 가능합니다. 점포 정보에서 시간을 확인해 주세요.",
+      "고구마 에어프라이어로 구워 먹었는데 달아요.",
+      "다시보기에서도 현재 판매가로 주문하실 수 있어요.",
+    ];
+    lines.forEach(([broadcastId, userId, name, avatar, role, pinned], i) =>
+      insert("chats", {
+        broadcastId,
+        userId,
+        name,
+        avatar,
+        role,
+        body: bodies[i],
+        created: new Date(start + i * 90000).toISOString(),
+        pinned,
+      }),
+    );
+    insert("leads", {
+      id: "lead-demo",
+      name: "김운정",
+      phone: "010-****-1234",
+      region: "파주 야당동",
+      storeType: "기존 매장 병행형",
+      body: "동네 반찬가게를 운영 중인데 저녁 시간에 픽업을 함께 받고 싶습니다.",
+      created: new Date(start).toISOString(),
+    });
+    for (const [title, body, link] of [
+      ["주문 접수", "논산 설향 딸기 주문이 접수됐어요. 수령일을 확인해 주세요.", "#orders"],
+      ["라이브 시작", "제주 햇감귤 수확 현장 방송이 시작됐어요.", "#live/citrus"],
+    ])
+      notice("demo-neighbor", title, body, link);
   });
 // Older rows have a deadline but no recorded opening day.
 run(

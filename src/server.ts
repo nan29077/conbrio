@@ -9,7 +9,8 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import QRCode from "qrcode";
 import { rows, one, run, atomic, demo } from "./db.ts";
 import { action, authorize, getUser } from "./actions.ts";
-import { AppError, brand, state, ensure } from "./model.ts";
+import { AppError, brand, state, ensure, orderList } from "./model.ts";
+import { chatList, createLead } from "./community.ts";
 import { drainScheduled } from "./messages.ts";
 
 const port = Number(process.env.PORT || 3096),
@@ -222,6 +223,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         reply(res, 200, { ok: true });
         return;
       }
+      if (b.action === "lead" && !user) {
+        ensure(demo, "운영 연동 설정이 필요합니다.", 503);
+        reply(res, 200, { ok: true, ...atomic(() => createLead(undefined, b)) });
+        return;
+      }
       const result = atomic(() => action(user, b));
       reply(res, 200, { ok: true, ...result });
       return;
@@ -234,6 +240,67 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (path === "/api/state") {
       const data = state(user, query.get("store"));
       reply(res, 200, data);
+      return;
+    }
+    if (path === "/api/chat") {
+      reply(
+        res,
+        200,
+        chatList(
+          user,
+          query.get("broadcast") || "",
+          Math.max(0, Number(query.get("after")) || 0),
+        ),
+      );
+      return;
+    }
+    if (path === "/api/orders.csv") {
+      ensure(
+        user && ["admin", "owner"].includes(user.role),
+        "운영 권한이 필요합니다.",
+        403,
+      );
+      const owner = user.role === "owner";
+      const list = orderList(
+        owner ? "o.storeId=?" : "1=1",
+        ...(owner ? [user.storeId] : []),
+      ).filter(
+        (o) =>
+          (!query.get("status") || o.status === query.get("status")) &&
+          (!query.get("store") || o.storeId === query.get("store")),
+      );
+      const csv = (v: unknown) =>
+        '"' +
+        (typeof v === "string" && /^[=+@\-\t\r]/.test(v) ? "'" : "") +
+        String(v ?? "").replaceAll('"', '""') +
+        '"';
+      const head = ["결제번호", "구매회원", "픽업점", "수령일", "수령번호", "품목", "결제액", "상태", "결제시각"];
+      res.writeHead(200, {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": "attachment; filename=conbrio-orders.csv",
+        "Cache-Control": "no-store",
+      });
+      res.end(
+        "﻿" +
+          [
+            head.map(csv).join(","),
+            ...list.map((o) =>
+              [
+                o.id,
+                o.customer,
+                o.storeId,
+                o.date,
+                o.code,
+                o.items.map((i: any) => i.name + " x" + i.quantity).join(" / "),
+                o.total,
+                o.status,
+                o.created,
+              ]
+                .map(csv)
+                .join(","),
+            ),
+          ].join("\r\n"),
+      );
       return;
     }
     if (path === "/api/settlements.csv") {

@@ -380,3 +380,76 @@ test("옵션 가격 근거·회차 한도·쿠폰 변경·공급사 정산", asy
     /시연 농장/,
   );
 });
+
+test("라이브 채팅·찜·알림함·가맹 상담·전체 취소와 환불 반려", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const guest = f.client(),
+    c = f.client(),
+    a = f.client(),
+    s = f.client();
+  // 비회원도 방송 채팅을 읽을 수 있지만 쓰려면 로그인해야 한다.
+  const seeded = await (await guest.get("/api/chat?broadcast=citrus")).json();
+  assert.ok(seeded.chats.length >= 4);
+  assert.equal(seeded.open, true);
+  assert.ok(seeded.pinned);
+  await guest.act("chat", { broadcastId: "citrus", body: "안녕하세요" }, 401);
+  // 비회원 가맹 상담 접수와 입력 검증
+  await guest.act("lead", { name: "홍길동", phone: "abc", region: "운정", storeType: "유인점", body: "문의", agree: true }, 400);
+  await guest.act("lead", { name: "홍길동", phone: "010-1111-2222", region: "운정", storeType: "유인점", body: "문의", agree: false }, 400);
+  const lead = await guest.act("lead", { name: "홍길동", phone: "010-1111-2222", region: "파주 운정", storeType: "유인점", body: "저녁 픽업 문의", agree: true });
+  await c.act("login", { role: "customer" });
+  await a.act("login", { role: "admin" });
+  await s.act("login", { role: "owner" });
+  // 채팅 작성과 본사 관리
+  const posted = await c.act("chat", { broadcastId: "citrus", body: "산내점으로 받을게요" });
+  await c.act("chat", { broadcastId: "citrus", body: "연속 채팅" }, 429);
+  await c.act("chat", { broadcastId: "archive", body: "다시보기 채팅" }, 409);
+  await c.act("chatModerate", { id: posted.id, op: "hide" }, 403);
+  await a.act("chatModerate", { id: posted.id, op: "hide" });
+  const after = await (await c.get("/api/chat?broadcast=citrus")).json();
+  assert.ok(!after.chats.some((x) => x.id === posted.id));
+  const adminView = await (await a.get("/api/chat?broadcast=citrus")).json();
+  assert.ok(adminView.chats.find((x) => x.id === posted.id).hidden);
+  await a.act("chat", { broadcastId: "citrus", body: "오늘 특가는 9시까지", pin: true });
+  assert.equal((await (await c.get("/api/chat?broadcast=citrus")).json()).pinned.body, "오늘 특가는 9시까지");
+  // 찜 토글
+  assert.deepEqual((await c.act("wish", { productId: "2" })).wished, true);
+  assert.deepEqual((await c.state()).wishes, ["2"]);
+  assert.equal((await c.act("wish", { productId: "2" })).wished, false);
+  // 회차 알림 신청자는 라이브 시작을 알림함으로 받는다.
+  await c.act("subscribe", { broadcastId: "today" });
+  await a.act("broadcastEdit", { broadcastId: "today", title: "설향 딸기 특집", start: new Date(Date.now() + 7200000).toISOString(), storeIds: ["unjeong"], image: "/media/live.webp" });
+  await a.act("broadcastState", { broadcastId: "today", state: "live" });
+  await a.act("broadcastEdit", { broadcastId: "today", title: "변경", start: new Date().toISOString(), storeIds: ["unjeong"] }, 409);
+  let mine = await c.state();
+  assert.ok(mine.notices.some((n) => n.title === "라이브 시작" && !n.read));
+  await c.act("noticesRead");
+  assert.ok((await c.state()).notices.every((n) => n.read));
+  // 결제 후 전체 취소 요청 → 본사 반려
+  const product = mine.products.find((p) => p.id === "3");
+  const items = [{ productId: "3", quantity: 2, date: product.date, price: product.price }];
+  const q = await c.act("quote", { storeId: "unjeong", items });
+  const paid = await c.act("checkout", { storeId: "unjeong", items, key: "cancel-test", expectedTotal: q.total });
+  const orderId = paid.orders[0].id;
+  assert.ok((await c.state()).notices.some((n) => n.title === "주문 접수"));
+  await c.act("cancelOrder", { orderId, reason: "단순 변심" });
+  await c.act("cancelOrder", { orderId }, 409);
+  const refund = (await a.state()).ops.refunds.find((r) => r.orderId === orderId);
+  assert.equal(refund.reason, "단순 변심");
+  await s.act("refundReject", { id: refund.id, answer: "사유" }, 403);
+  await a.act("refundReject", { id: refund.id, answer: "이미 포장을 마쳤습니다." });
+  mine = await c.state();
+  assert.equal(mine.refunds.find((r) => r.id === refund.id).status, "rejected");
+  assert.ok(mine.notices.some((n) => n.title === "환불 요청 반려"));
+  // 가맹 상담 관리와 주문 CSV 권한
+  const leads = (await a.state()).ops.leads;
+  assert.ok(leads.some((l) => l.id === lead.id));
+  await s.act("leadUpdate", { id: lead.id, status: "contacted" }, 403);
+  await a.act("leadUpdate", { id: lead.id, status: "contacted", memo: "통화 완료" });
+  assert.equal((await a.state()).ops.leads.find((l) => l.id === lead.id).memo, "통화 완료");
+  assert.equal((await guest.get("/api/orders.csv")).status, 403);
+  const ownerCsv = await (await s.get("/api/orders.csv")).text();
+  assert.ok(ownerCsv.includes(orderId));
+  assert.ok(!ownerCsv.includes("order-arrival"));
+});

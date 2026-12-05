@@ -611,3 +611,35 @@ html:has(.nav-drawer[open]) {
     scroll-snap-type: none;
   }
 }
+
+.partner-inquiry select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffef8;
+  padding: 12px;
+  color: #21422e;
+}
+.partner-inquiry .inquiry-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.partner-inquiry .inquiry-agree {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 14px;
+}
+.partner-inquiry .inquiry-agree input {
+  width: auto;
+  margin-top: 4px;
+}
+.partner-inquiry .inquiry-agree a {
+  color: #d3e3bc;
+}
+@media (max-width: 600px) {
+  .partner-inquiry .inquiry-row {
+    grid-template-columns: 1fr;
+  }
+}

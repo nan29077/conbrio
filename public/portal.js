@@ -129,6 +129,21 @@ export function openChapter(id, behavior = "instant") {
       : behavior,
   });
 }
-export function inquiryPage(signedIn) {
-  return `<div class="partner-site">${header()}<section class="partner-inquiry"><a href="#franchise/join">가맹 안내로 돌아가기</a><h1>가맹 상담</h1><p>운영을 희망하는 지역과 매장 상황을 남겨주세요. 답변은 마이페이지의 문의 내역에서 확인할 수 있습니다.</p>${signedIn ? `<form data-shop-form="partner-inquiry"><label>희망 지역<input name="region" required maxlength="50" placeholder="예: 파주 운정"></label><label>매장 상황과 궁금한 점<textarea name="body" rows="5" required maxlength="1000"></textarea></label><button>본사에 문의 등록</button></form>` : '<button data-shop="login-needed">로그인하고 상담하기</button>'}</section></div>`;
+const esc = (v) =>
+  String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+export function inquiryPage(user) {
+  const types = [
+    "유인점",
+    "시간대 유인점",
+    "무인점",
+    "기존 매장 병행형",
+    "아직 정하지 않음",
+  ];
+  return `<div class="partner-site">${header()}<section class="partner-inquiry"><a href="#franchise/join">가맹 안내로 돌아가기</a><h1>가맹 상담</h1><p>운영을 희망하는 지역과 매장 상황을 남겨주세요. 본사 가맹 담당자가 남겨주신 연락처로 연락드립니다.${user ? " 진행 단계는 알림함에서도 확인할 수 있어요." : ""}</p><form data-shop-form="partner-inquiry"><div class="inquiry-row"><label>이름<input name="name" required maxlength="35" autocomplete="name" value="${esc(user?.name || "")}"></label><label>연락처<input name="phone" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" pattern="0\\d{1,2}-?\\d{3,4}-?\\d{4}"></label></div><div class="inquiry-row"><label>희망 지역<input name="region" required maxlength="50" placeholder="예: 파주 운정"></label><label>희망 운영 형태<select name="storeType">${types.map((t) => `<option>${t}</option>`).join("")}</select></label></div><label>매장 상황과 궁금한 점<textarea name="body" rows="5" required maxlength="1000" placeholder="현재 운영 중인 매장, 보관 공간, 픽업 가능 시간 등을 알려주세요."></textarea></label><label class="inquiry-agree"><input type="checkbox" name="agree" required> 상담 연락을 위한 이름·연락처·지역 수집에 동의합니다. <a href="#privacy">개인정보처리방침</a></label><button>본사에 상담 신청</button></form></section></div>`;
 }

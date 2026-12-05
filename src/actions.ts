@@ -14,11 +14,14 @@ import {
   id,
   addUser,
   day,
+  now,
+  notice,
   type Row,
 } from "./db.ts";
 import { ensure, str, integer, dateValue, datetime, scoped } from "./model.ts";
 import { buy, procure, receive, fulfill, refund } from "./commerce.ts";
 import { campaign, retry } from "./messages.ts";
+import { communityAction } from "./community.ts";
 
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 function invitation(code: unknown) {
@@ -319,6 +322,8 @@ export function action(user: Row | undefined, b: Row): any {
   ensure(user, "로그인이 필요합니다.", 401);
   ensure(demo, "운영 연동 설정이 필요합니다.", 503);
   const uid = user.id;
+  const shared = communityAction(user, b);
+  if (shared) return shared;
   switch (b.action) {
     case "invite":
       ensure(invitation(b.code), "초대 코드가 올바르지 않습니다.");
@@ -421,6 +426,7 @@ export function action(user: Row | undefined, b: Row): any {
         orderId: order?.id || "",
         subject: str(b.subject),
         body: str(b.body, 1500),
+        created: now(),
       });
       return {};
     }
@@ -476,6 +482,12 @@ export function action(user: Row | undefined, b: Row): any {
         "UPDATE tickets SET reply=? WHERE id=?",
         str(b.reply, 1500),
         ticket.id,
+      );
+      notice(
+        ticket.userId,
+        "문의 답변 도착",
+        "‘" + ticket.subject + "’ 문의에 답변이 등록됐어요.",
+        "#my",
       );
       return {};
     }
@@ -657,6 +669,20 @@ export function action(user: Row | undefined, b: Row): any {
         409,
       );
       run("UPDATE broadcasts SET state=? WHERE id=?", b.state, show.id);
+      const announce = (title: string, body: string) => {
+        for (const s of rows(
+          "SELECT userId FROM subscriptions WHERE broadcastId=?",
+          show.id,
+        ))
+          notice(s.userId, title, body, "#live/" + show.id);
+      };
+      if (b.state === "live" && !["live", "paused"].includes(show.state))
+        announce(
+          "라이브 시작",
+          "알림 신청한 ‘" + show.title + "’ 방송이 시작됐어요.",
+        );
+      if (b.state === "vod" && show.state !== "vod")
+        announce("다시보기 공개", "‘" + show.title + "’ 다시보기가 공개됐어요.");
       return {};
     }
     default:

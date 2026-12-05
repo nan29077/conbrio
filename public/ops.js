@@ -8,6 +8,7 @@ const sections = {
   settlements: ["정산 관리", "wallet"],
   broadcasts: ["방송 관리", "live"],
   messages: ["메시지 · 문의", "mail"],
+  leads: ["가맹 상담", "store"],
   settings: ["운영 설정", "sliders"],
 };
 const paths = {
@@ -343,13 +344,13 @@ export async function renderOps(root, data, helpers) {
   const sectionKey = location.hash.slice(1).split("/")[1] || "home";
   const current =
     Object.hasOwn(sections, sectionKey) &&
-    (sectionKey !== "broadcasts" || admin)
+    (!["broadcasts", "leads"].includes(sectionKey) || admin)
       ? sectionKey
       : "home";
   const branch = admin ? "콘브리오 본사" : own?.name || "내 픽업점";
   const caption = admin ? "본사 운영" : "점포 운영";
   const navItems = Object.entries(sections)
-    .filter(([k]) => admin || k !== "broadcasts")
+    .filter(([k]) => admin || !["broadcasts", "leads"].includes(k))
     .map(
       ([k, [title, key]]) =>
         '<button type="button"' +
@@ -779,16 +780,23 @@ export async function renderOps(root, data, helpers) {
       "수령 확인",
     );
     const refundTable = table(
-      ["주문", "상품", "수량", "처리 상태", "작업"],
-      refunds.map((r) => [
-        text(r.orderId),
-        text(productName(r.productId)),
-        text(r.quantity),
-        mark(label(r.status)),
-        admin && ["pending", "requested"].includes(r.status)
-          ? button("refund", "환불 승인", r.id)
-          : "—",
-      ]),
+      ["주문", "상품", "수량", "사유", "처리 상태", "작업"],
+      refunds
+        .slice()
+        .sort((a, b) => (a.status === "pending" ? -1 : 0) - (b.status === "pending" ? -1 : 0))
+        .map((r) => [
+          text(r.orderId),
+          text(productName(r.productId)),
+          text(r.quantity),
+          text(r.reason || "—") + (r.answer ? "<br><small>답변 · " + text(r.answer) + "</small>" : ""),
+          mark(r.status === "rejected" ? "반려" : label(r.status), r.status === "pending" ? "warn" : ""),
+          admin && ["pending", "requested"].includes(r.status)
+            ? '<div class="op-actions">' +
+              button("refund", "환불 승인", r.id, "primary") +
+              button("refundReject", "반려", r.id) +
+              "</div>"
+            : "—",
+        ]),
     );
     return (
       card("픽업 확인", pickup) +
@@ -815,6 +823,7 @@ export async function renderOps(root, data, helpers) {
             ]),
           ) +
           '</div><div id="op-orders"></div>',
+        '<a class="op-btn" id="op-orders-csv" href="/api/orders.csv" download>주문 CSV</a>',
       ) +
       card("환불 처리", refundTable)
     );
@@ -822,6 +831,8 @@ export async function renderOps(root, data, helpers) {
   function drawOrders() {
     const q = view.querySelector('[name="orderSearch"]').value.trim(),
       s = view.querySelector('[name="orderState"]').value;
+    const csvLink = view.querySelector("#op-orders-csv");
+    if (csvLink) csvLink.href = "/api/orders.csv?" + new URLSearchParams(s ? { status: s } : {});
     view.querySelector("#op-orders").innerHTML = orderTable(
       orders
         .filter(
@@ -942,13 +953,13 @@ export async function renderOps(root, data, helpers) {
         '<div class="op-search">' +
           fields +
           '</div><div id="op-settlement-results"></div>',
-        ' <a class="op-btn" href="/api/settlements.csv" download>전체 내역 CSV</a>',
+        ' <a class="op-btn" id="op-settle-csv" href="/api/settlements.csv" download>조회 내역 CSV</a>',
       ) +
       (admin
         ? card(
             "공급사 정산",
             '<div id="op-supplier-results"></div>',
-            '<a class="op-btn" href="/api/settlements.csv?kind=supplier" download>공급사 내역 CSV</a>',
+            '<a class="op-btn" id="op-supplier-csv" href="/api/settlements.csv?kind=supplier" download>공급사 내역 CSV</a>',
           )
         : "")
     );
@@ -957,6 +968,15 @@ export async function renderOps(root, data, helpers) {
     const start = view.querySelector('[name="settleStart"]').value,
       end = view.querySelector('[name="settleEnd"]').value,
       store = view.querySelector('[name="settleStore"]').value;
+    const range = Object.fromEntries(
+      Object.entries({ start, end, store }).filter(([, v]) => v),
+    );
+    view.querySelector("#op-settle-csv").href =
+      "/api/settlements.csv?" + new URLSearchParams(range);
+    const supplierCsv = view.querySelector("#op-supplier-csv");
+    if (supplierCsv)
+      supplierCsv.href =
+        "/api/settlements.csv?" + new URLSearchParams({ ...range, kind: "supplier" });
     const rows = settlements
       .filter(
         (s) =>
@@ -1169,7 +1189,72 @@ export async function renderOps(root, data, helpers) {
       )
     );
   }
+  const leadStage = {
+    new: "신규 접수",
+    contacted: "연락 완료",
+    meeting: "방문 상담",
+    contracted: "계약 진행",
+    closed: "종료",
+  };
+  function leadsView() {
+    const leads = data.ops.leads || [];
+    const counts = Object.entries(leadStage).map(([k, v]) => [
+      v,
+      count(leads.filter((l) => l.status === k).length) + "건",
+    ]);
+    return (
+      metric(counts) +
+      card(
+        "가맹 상담 접수",
+        '<div class="op-search">' +
+          field(
+            "상담 단계",
+            select("leadState", [["", "전체"], ...Object.entries(leadStage)]),
+          ) +
+          field(
+            "검색",
+            input("leadSearch", "", "search", 'placeholder="이름 · 지역 · 연락처"'),
+          ) +
+          '</div><div id="op-leads"></div>',
+      )
+    );
+  }
+  function drawLeads() {
+    const s = view.querySelector('[name="leadState"]').value,
+      q = view.querySelector('[name="leadSearch"]').value.trim();
+    const list = (data.ops.leads || []).filter(
+      (l) =>
+        (!s || l.status === s) &&
+        (!q ||
+          [l.name, l.region, l.phone].some((v) => String(v || "").includes(q))),
+    );
+    view.querySelector("#op-leads").innerHTML = list.length
+      ? cards(
+          list.map(
+            (l) =>
+              '<article class="op-record"><div class="op-line"><h3>' +
+              text(l.name) +
+              " · " +
+              text(l.region) +
+              "</h3>" +
+              mark(leadStage[l.status] || l.status, l.status === "new" ? "warn" : "") +
+              "</div>" +
+              facts([
+                ["연락처", l.phone],
+                ["희망 형태", l.storeType],
+                ["접수", time(l.created)],
+                ["회원 계정", l.userId ? "연결됨" : "비회원"],
+                ["문의", l.body],
+                ["상담 메모", l.memo || "—"],
+              ]) +
+              button("lead", "단계 · 메모 변경", l.id) +
+              "</article>",
+          ),
+        )
+      : blank("조건에 맞는 가맹 상담이 없습니다.");
+  }
   const panels = {
+    leads: leadsView,
     home: drawHome,
     members: memberView,
     products: productsView,
@@ -1189,6 +1274,7 @@ export async function renderOps(root, data, helpers) {
   if (current === "members") drawMembers();
   if (current === "orders") drawOrders();
   if (current === "settlements") drawSettlements();
+  if (current === "leads") drawLeads();
   const fixedKst = (iso) =>
     iso
       ? new Date(new Date(iso).valueOf() + 9 * 3600000)
@@ -1913,9 +1999,88 @@ export async function renderOps(root, data, helpers) {
           : "") +
         (b.state === "live"
           ? button("liveMessage", "방송 시작 알림 작성", id)
-          : ""),
+          : "") +
+        (["scheduled", "rehearsal"].includes(b.state)
+          ? '<details class="op-more"><summary>편성 정보 수정</summary>' +
+            form(
+              "broadcastEdit",
+              hidden("broadcastId", id) +
+                field("방송 제목", input("title", b.title), true) +
+                field(
+                  "시작 예정 (한국시간)",
+                  input("start", fixedKst(b.start), "datetime-local"),
+                ) +
+                field("썸네일 파일", input("image", b.image)) +
+                checkField("참여 점포", "storeIds", storeChoices, b.storeIds),
+              "편성 수정 저장",
+            ) +
+            "</details>"
+          : "") +
+        '<section class="op-card" data-chat-admin="' +
+        text(id) +
+        '"><header class="op-cardhead"><h2>라이브 채팅 관리</h2>' +
+        '<a class="op-btn" href="#live/' +
+        text(encodeURIComponent(id)) +
+        '" target="_blank" rel="noopener">고객 화면</a></header>' +
+        (["live", "paused", "scheduled", "rehearsal", "ended"].includes(b.state)
+          ? form(
+              "chatHost",
+              hidden("broadcastId", id) +
+                field(
+                  "본사 채팅",
+                  input("body", "", "text", 'required maxlength="150" placeholder="시청자에게 안내할 내용"'),
+                  true,
+                ) +
+                '<label class="op-check op-wide"><input type="checkbox" name="pin">상단 공지로 고정</label>',
+              "본사 이름으로 보내기",
+            )
+          : "") +
+        '<div data-chat-rows><p class="op-muted">채팅을 불러오는 중입니다.</p></div></section>',
     );
+    loadChats(id);
   }
+  async function loadChats(id) {
+    const box = dlg.querySelector('[data-chat-admin="' + CSS.escape(id) + '"] [data-chat-rows]');
+    if (!box) return;
+    try {
+      const result = await helpers.api(
+        "/api/chat?broadcast=" + encodeURIComponent(id),
+      );
+      box.innerHTML = table(
+        ["시각", "작성자", "내용", "상태", "관리"],
+        result.chats
+          .slice()
+          .reverse()
+          .map((c) => [
+            text(time(c.created)),
+            text(c.name),
+            text(c.body),
+            c.hidden
+              ? mark("숨김", "warn")
+              : c.pinned
+                ? mark("공지 고정")
+                : mark("공개"),
+            '<div class="op-actions">' +
+              (c.hidden
+                ? chatButton(c.id, "show", "다시 공개")
+                : chatButton(c.id, "hide", "숨기기") +
+                  chatButton(c.id, c.pinned ? "unpin" : "pin", c.pinned ? "고정 해제" : "공지 고정")) +
+              "</div>",
+          ]),
+        "아직 채팅이 없습니다.",
+      );
+    } catch (err) {
+      box.innerHTML = blank(err.message);
+    }
+  }
+  const chatButton = (chatId, op, caption) =>
+    '<button type="button" class="op-btn"' +
+    attr("do", "chatMod") +
+    attr("id", chatId) +
+    attr("op", op) +
+    ">" +
+    text(caption) +
+    "</button>";
   let messageDraft;
   function compose(memberId = "", orderId = "", broadcastId = "") {
     const order = find(orders, orderId),
@@ -2243,6 +2408,53 @@ export async function renderOps(root, data, helpers) {
               { id },
               "재시도",
             );
+          case "refundReject":
+            return open(
+              "환불 반려",
+              note("반려 사유는 고객 알림함과 주문 내역에 표시됩니다.") +
+                form(
+                  "refundReject",
+                  hidden("id", id) +
+                    field(
+                      "반려 사유",
+                      '<textarea name="answer" required maxlength="300">수령 완료 후 확인된 상품 상태로는 환불 기준에 해당하지 않습니다.</textarea>',
+                      true,
+                    ),
+                  "반려 확정",
+                ),
+            );
+          case "lead": {
+            const l = (data.ops.leads || []).find((x) => same(x.id, id));
+            return open(
+              l.name + " 가맹 상담",
+              note(l.body) +
+                form(
+                  "leadUpdate",
+                  hidden("id", id) +
+                    field(
+                      "상담 단계",
+                      select("status", Object.entries(leadStage), l.status),
+                    ) +
+                    field(
+                      "상담 메모",
+                      '<textarea name="memo" maxlength="1000">' +
+                        text(l.memo) +
+                        "</textarea>",
+                      true,
+                    ),
+                  "상담 기록 저장",
+                ),
+            );
+          }
+          case "chatMod":
+            await post("chatModerate", {
+              id: Number(id),
+              op: trigger.dataset.op,
+            });
+            helpers.toast("채팅 상태를 변경했습니다.");
+            return loadChats(
+              trigger.closest("[data-chat-admin]").dataset.chatAdmin,
+            );
           case "refund":
             return confirmed(
               "refund",
@@ -2435,6 +2647,20 @@ export async function renderOps(root, data, helpers) {
             throw Error("진행 중인 방송 회차를 선택하세요.");
           return messageReview(obj, await post("messagePreview", obj));
         }
+        if (action === "chatHost") {
+          await post("chat", {
+            broadcastId: obj.broadcastId,
+            body: obj.body,
+            pin: payload.has("pin"),
+          });
+          frm.reset();
+          helpers.toast("본사 채팅을 보냈습니다.");
+          return loadChats(obj.broadcastId);
+        }
+        if (action === "broadcastEdit") {
+          obj.storeIds = payload.getAll("storeIds");
+          if (!obj.storeIds.length) throw Error("참여할 픽업점을 선택하세요.");
+        }
         if (action === "pickup") obj.code = String(obj.code).trim();
         const done = {
           product: "상품을 저장했습니다.",
@@ -2447,6 +2673,10 @@ export async function renderOps(root, data, helpers) {
           reply: "답변을 저장했습니다.",
           settings: "정산 정책을 저장했습니다.",
           refundRequest: "환불을 요청했습니다.",
+          refundReject: "환불 요청을 반려했습니다.",
+          leadUpdate: "가맹 상담 기록을 저장했습니다.",
+          broadcastEdit: "방송 편성을 수정했습니다.",
+          refund: "환불을 승인했습니다.",
         };
         await finish(action, obj, done[action] || "변경 사항을 반영했습니다.");
       } catch (err) {
@@ -2472,6 +2702,7 @@ export async function renderOps(root, data, helpers) {
         drawMembers();
       if (["orderSearch", "orderState"].includes(event.target.name))
         drawOrders();
+      if (["leadSearch", "leadState"].includes(event.target.name)) drawLeads();
       if (
         ["settleStart", "settleEnd", "settleStore"].includes(event.target.name)
       )
