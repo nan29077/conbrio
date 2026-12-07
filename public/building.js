@@ -66,8 +66,7 @@ export function buildingHome(style, slogan, signedIn) {
   const sceneStyle = `--desktop-ratio:${imageRatio};--mobile-ratio:${mobileRatio}${tracks ? ";--room-tracks:"+tracks : ""}`;
   const artwork = picture(style,"house","정원, 상담실, 방송 스튜디오, 공동구매 마켓과 픽업 매장이 있는 콘브리오 빌딩");
   return `<div class="brio-house ${classic ? "brio-classic" : ""}" style="${sceneStyle}"><header class="brio-mast">${menuButton()}${wordmark}<div class="brio-head-account"><a href="${signedIn ? "#my" : "#login"}">${signedIn ? "마이페이지" : "로그인"}</a>${signedIn ? "" : '<a href="#login/register">회원가입</a>'}</div></header>
-    <section class="brio-lobby"><div class="brio-intro"><h1>${slogan || "함께 담고,<br>동네에서 만나요."}</h1><p>우리 동네가 함께 모이면,<br>좋은 식재료를 더 좋은 가격으로.</p><div><small>층을 선택해 둘러보세요 <span aria-hidden="true">↗</span></small>
-</div></div>
+    <section class="brio-lobby"><div class="brio-intro"><h1>${slogan || "함께 담고,<br>동네에서 만나요."}</h1><p>우리 동네가 함께 모이면,<br>좋은 식재료를 더 좋은 가격으로.</p></div>
     <div class="brio-scene"><div class="brio-map"><div class="brio-art">${artwork}${residents(occupiedWindows[style])}</div>
     <nav class="brio-levels" aria-label="건물 층별 안내">${floors.map(f => `<a href="${href(f)}" data-room="${f.id}" aria-label="${f.code} ${f.title}"><span class="brio-sign"><em>${f.code}</em><span><strong>${f.short}</strong><small>${f.note}</small></span></span></a>`).join("")}</nav>
     </div></div></section></div>`;
