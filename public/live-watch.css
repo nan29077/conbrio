@@ -297,7 +297,8 @@ body:has(.watch) {
 }
 .watch .w-side,
 .watch .w-unclean,
-.watch .w-bottom,
+.watch .w-feature-m,
+.watch .w-products-btn,
 .watch .w-sheet-head {
   display: none;
 }
@@ -725,8 +726,10 @@ body:has(.watch) {
 /* ── 모바일: 전체 화면 방송 ── */
 @media (max-width: 899px) {
   .watch {
-    display: flex;
-    flex-direction: column;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    top: var(--visible-top, 0px);
+    bottom: auto;
+    height: var(--visible-height, 100dvh);
     background: #000;
   }
   .watch .w-rail,
@@ -738,7 +741,7 @@ body:has(.watch) {
     display: none;
   }
   .watch .w-stage {
-    flex: 1;
+    grid-area: 1 / 1;
     display: block;
     min-height: 0;
     padding: 0;
@@ -796,17 +799,16 @@ body:has(.watch) {
   }
   /* 채팅을 방송 화면 왼쪽 아래에 겹쳐 보여준다 */
   .watch .w-panel {
-    position: absolute;
-    left: 0;
-    right: 72px;
-    bottom: calc(118px + env(safe-area-inset-bottom));
+    display: contents;
+  }
+  .watch .w-chat {
+    grid-area: 1 / 1;
+    align-self: end;
+    margin: 0 72px 8px max(0px, env(safe-area-inset-left));
     z-index: 3;
     background: none;
     color: #fff;
     pointer-events: none;
-  }
-  .watch .w-chat {
-    flex: none;
   }
   .watch .w-chat-count {
     display: none;
@@ -834,54 +836,92 @@ body:has(.watch) {
   /* 입력줄은 화면 맨 아래 */
   .watch .chat-form,
   .watch .chat-closed {
-    position: fixed;
-    left: 128px;
-    right: 10px;
-    bottom: calc(10px + env(safe-area-inset-bottom));
+    min-width: 0;
+    margin: 0;
     padding: 0;
     border: 0;
-    pointer-events: auto;
+  }
+  .watch form.chat-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 6px;
   }
   .watch .chat-closed {
-    color: #9fb0a5;
-    line-height: 40px;
+    color: #c2c5c1;
+    line-height: 1.4;
     text-align: left;
   }
-  .watch .chat-form input {
-    border-color: #ffffff2b;
-    background: #ffffff1a;
+  .watch .w-inputrow .chat-form input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 44px;
+    padding: 0 12px;
+    border: 1px solid #ffffff30;
+    border-radius: 22px;
+    background: #252624;
     color: #fff;
+    font-size: 16px;
   }
   .watch .chat-form input::placeholder {
-    color: #ffffff99;
+    color: #c1c3bf;
+  }
+  .watch .w-inputrow .chat-form input:focus {
+    outline: 2px solid var(--w-amber);
+    outline-offset: -2px;
+  }
+  .watch .w-inputrow .chat-form .btn {
+    min-width: 0;
+    height: 44px;
+    border: 0;
+    color: #25231e;
+    background: #f6edda;
+  }
+  .watch .w-inputrow form.chat-form .btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+  }
+  .watch .w-inputrow div.chat-form .btn {
+    width: 100%;
+    padding-inline: 8px;
   }
   .watch .w-bottom {
-    display: block;
-    flex: none;
-    background: #000;
+    grid-area: 2 / 1;
+    padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: #101110;
   }
   .watch .w-feature-m {
-    padding: 8px 10px 0;
+    display: block;
+    padding-top: 8px;
+  }
+  .watch .w-feature-m:empty {
+    display: none;
   }
   .watch .w-feature-m .w-bar {
     border-radius: 12px;
     background: #fff;
   }
   .watch .w-inputrow {
-    height: calc(60px + env(safe-area-inset-bottom));
-    padding: 10px 10px env(safe-area-inset-bottom);
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    padding-block: 8px;
   }
   .watch .w-products-btn {
     position: relative;
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 40px;
-    padding: 0 12px;
-    border: 0;
+    height: 44px;
+    padding: 0 10px;
+    border: 1px solid #ffffff36;
     border-radius: 999px;
-    background: var(--w-green);
+    background: color-mix(in srgb, var(--w-green) 65%, #232622);
     color: #fff;
+    white-space: nowrap;
     font-size: 12.5px !important;
     font-weight: 700 !important;
   }
@@ -898,13 +938,13 @@ body:has(.watch) {
   }
   /* 상품·소개·혜택·편성은 바텀시트 */
   .watch .w-panes {
-    position: fixed;
+    position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
     z-index: 5;
     height: auto;
-    max-height: 68dvh;
+    max-height: 68%;
     padding-bottom: env(safe-area-inset-bottom);
     border: 0;
     border-radius: 18px 18px 0 0;
@@ -920,7 +960,7 @@ body:has(.watch) {
   }
   .watch[data-sheet]::after {
     content: "";
-    position: fixed;
+    position: absolute;
     inset: 0;
     z-index: 4;
     background: #0007;
@@ -946,7 +986,7 @@ body:has(.watch) {
     line-height: 1;
   }
   /* 화면 정리: 오버레이를 숨기고 방송만 */
-  .watch.is-clean :is(.w-top, .w-title, .w-side, .w-panel) {
+  .watch.is-clean :is(.w-top, .w-title, .w-side, .w-chat) {
     display: none;
   }
   .watch.is-clean .w-unclean {
@@ -961,13 +1001,6 @@ body:has(.watch) {
     border-radius: 12px;
     background: #0007;
     color: #fff;
-  }
-  .watch.is-clean .w-panel {
-    display: flex;
-  }
-  .watch.is-clean .w-chat-list,
-  .watch.is-clean .w-pin {
-    display: none;
   }
 }
 @media (min-width: 900px) {
@@ -1004,22 +1037,6 @@ body:has(.watch) {
     background: var(--w-amber);
     color: #2c1d02;
   }
-  .watch .chat-form input.chat-input,
-  .watch .chat-form input[name="body"] {
-    border: 1px solid #ffffff2b;
-    background: #ffffff1a;
-    color: #fff;
-  }
-  .watch .chat-form .btn.primary {
-    background: var(--w-green);
-    color: #fff;
-  }
-}@media (max-width: 899px) {
-  .watch[data-sheet] .w-panel {
-    z-index: 6;
-  }
-}
-@media (max-width: 899px) {
   .watch[data-sheet] .w-chat {
     visibility: hidden;
   }

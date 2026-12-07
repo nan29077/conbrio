@@ -137,13 +137,15 @@ export function watchMarkup(c) {
     <div class="w-chat"><span class="w-chat-count" data-chat-count></span>
       <div class="chat-pin w-pin" data-chat-pin hidden></div>
       <ol class="chat-list w-chat-list" data-chat-list aria-live="polite" aria-label="채팅 메시지"><li class="meta">채팅을 불러오는 중입니다.</li></ol>
-      ${c.composer}
+    </div>
+    <div class="w-bottom">
+      <div class="w-feature w-feature-m" data-live-featured>${featured ? bar(featured) : ""}</div>
+      <div class="w-inputrow">
+        <button type="button" class="w-products-btn" data-watch-sheet="products">${svg(ico.bag, 16)}<span>라이브상품</span>${products.length ? `<em>${products.length}</em>` : ""}</button>
+        ${c.composer}
+      </div>
     </div>
   </aside>
-  <div class="w-bottom">
-    <div class="w-feature w-feature-m" data-live-featured>${featured ? bar(featured) : ""}</div>
-    <div class="w-inputrow"><button type="button" class="w-products-btn" data-watch-sheet="products">${svg(ico.bag, 15)}<span>라이브상품</span>${products.length ? `<em>${products.length}</em>` : ""}</button></div>
-  </div>
   ${products.map((p) => `<template data-live-card="${esc(p.id)}">${bar(p)}</template>`).join("")}
 </div>`;
 }

@@ -62,6 +62,7 @@ html[data-building-style="clay"] {--brio-forest:#325448;--brio-cream:#f5ede0;--b
 .brio-drawer-account a,.brio-drawer-account button {padding-inline:3px}
 .brio-drawer-account button {background:none;border:0;padding:0;font:inherit}
 .brio-house {
+  --rail:clamp(105px,12vw,158px);
   box-sizing:border-box;
   height:100dvh;
   display:grid;
@@ -84,12 +85,11 @@ html[data-building-style="clay"] {--brio-forest:#325448;--brio-cream:#f5ede0;--b
 }
 .brio-intro {padding:0 5% 5% 6%}
 .brio-intro h1 {margin:0;letter-spacing:-.075em;overflow-wrap:anywhere;font:700 clamp(31px,min(3.65vw,8vh),65px)/1.24 var(--brio-serif)}
-.brio-intro p {margin:clamp(10px,2.5vh,24px) 0 clamp(14px,4vh,45px);font-size:clamp(15px,1.4vw,22px);line-height:1.7;color:#605d48}
-.brio-intro small {display:inline-block;padding-top:10px;border-top:1px solid #ac9977;font-size:13px}
-.brio-intro small span {margin-left:8px;color:var(--brio-gold)}
+.brio-intro-copy p {margin:clamp(10px,2.5vh,24px) 0 clamp(14px,4vh,45px);font-size:clamp(15px,1.4vw,22px);line-height:1.7;color:#605d48}
+.brio-intro-copy small {display:inline-block;padding-top:10px;border-top:1px solid #ac9977;font-size:13px}
+.brio-intro-copy small span {margin-left:8px;color:var(--brio-gold)}
 .brio-scene {
   --image-ratio:var(--desktop-ratio);
-  --rail:clamp(105px,12vw,158px);
   container-type:size;
   align-self:stretch;
   display:grid;
@@ -116,11 +116,46 @@ html[data-building-style="clay"] {--brio-forest:#325448;--brio-cream:#f5ede0;--b
 .brio-pane:has(.brio-walk) {mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
 .brio-pane:nth-child(2) {clip-path:inset(0 0 16%)}
 .brio-pane:nth-child(3),.brio-pane:nth-child(4) {clip-path:inset(0 0 38%)}
-.brio-walk {position:relative;margin:0;aspect-ratio:3/4;background:none;animation:brio-cross 6.8s linear var(--phase) infinite}
-.brio-walk::after {content:"";display:block;height:100%;background:url("/media/building/residents/walk.webp") left center / 800% 100% no-repeat;animation:brio-stride 1.15s steps(8,end) var(--phase) infinite}
-.brio-pane:last-child .brio-walk {animation-duration:5.3s}
-@keyframes brio-cross {from {left:0;transform:translateX(-100%)} to {left:100%;transform:translateX(0)}}
-@keyframes brio-stride {to {background-position-x:calc(100% * 8 / 7)}}
+/* 이동 범위는 창 너비에서 인물 너비를 뺀 공간을 기준으로 한다. */
+.brio-walk {
+  --start:8%; --stop:46%; --end:90%; --facing:1;
+  --lean:1.5deg; --standing-height:.99; --cycle:var(--terrace-cycle,11.6s);
+  position:relative; margin:0; aspect-ratio:3/4; background:none; transform-origin:center bottom;
+  animation:brio-stroll var(--cycle) ease-in-out var(--phase) infinite;
+}
+.brio-pane:last-child .brio-walk {
+  --start:93%; --stop:38%; --end:9%; --facing:-1;
+  --lean:6deg; --standing-height:.95; --cycle:var(--pickup-cycle,9.8s);
+}
+[data-building-style="hannam"] .brio-walk {--terrace-cycle:13.1s; --pickup-cycle:10.7s; --stop:58%}
+[data-building-style="yeonnam"] .brio-walk {--terrace-cycle:10.4s; --pickup-cycle:12.3s; --stop:36%}
+.brio-walk::after {
+  content:""; display:block; height:100%; transform-origin:50% 94%;
+  background:url("/media/building/residents/walk.webp") left center / 800% 100% repeat-x;
+  animation:brio-footsteps var(--cycle) linear var(--phase) infinite,
+            brio-posture var(--cycle) ease-in-out var(--phase) infinite;
+}
+@keyframes brio-stroll {
+  0%,8%,91%,100% {left:var(--start); translate:calc(0% - var(--start)) -4%; scale:.93}
+  27%,41% {left:var(--stop); translate:calc(0% - var(--stop)) 0; scale:1}
+  54%,66% {left:var(--end); translate:calc(0% - var(--end)) -2%; scale:.96}
+}
+/* 발을 모은 프레임에서 쉬고, 되돌아가는 긴 구간에서만 두 걸음 주기를 쓴다. */
+@keyframes brio-footsteps {
+  0%,8% {background-position-x:calc(200% / 7); animation-timing-function:steps(8,end)}
+  27%,41% {background-position-x:calc(1000% / 7); animation-timing-function:steps(8,end)}
+  54%,66% {background-position-x:calc(1800% / 7); animation-timing-function:steps(16,end)}
+  91%,100% {background-position-x:calc(3400% / 7)}
+}
+@keyframes brio-posture {
+  0%,27%,41%,58%,100% {transform:scaleX(var(--facing))}
+  33% {transform:scale(var(--facing),var(--standing-height)) rotate(var(--lean))}
+  61% {transform:scaleX(calc(var(--facing) * .8)); animation-timing-function:step-end}
+  62% {transform:scaleX(calc(var(--facing) * -.8))}
+  66%,92% {transform:scaleX(calc(0 - var(--facing)))}
+  95% {transform:scaleX(calc(var(--facing) * -.8)); animation-timing-function:step-end}
+  96% {transform:scaleX(calc(var(--facing) * .8))}
+}
 @keyframes brio-work {to {background-position-x:calc(100% * 4 / 3)}}
 .brio-motion-control {display:flex;align-items:center;gap:5px;width:fit-content;min-height:32px;font-size:12px;cursor:pointer}
 .brio-motion-control input {accent-color:var(--brio-forest)}
@@ -129,7 +164,7 @@ html[data-building-style="clay"] {--brio-forest:#325448;--brio-cream:#f5ede0;--b
 @media(prefers-reduced-motion:reduce) {
   .brio-motion-control {display:none}
   .brio-walk {left:20%}
-  .brio-walk::after {animation:none}
+  .brio-walk::after {animation:none;background-position-x:calc(200% / 7);transform:scaleX(var(--facing))}
 }
 html[data-building-style="seongsu"] {--brio-forest:#633d30;--brio-cream:#f4ede5;--brio-rule:#c6b7a7;--brio-tint:#eadbd0;--brio-text:#483a33}
 html[data-building-style="hannam"] {--brio-forest:#4e503e;--brio-cream:#f5f2e9;--brio-rule:#c7c1ac;--brio-tint:#e8e5d8;--brio-text:#414238;--window-light:brightness(.91) saturate(.8)}
@@ -157,6 +192,49 @@ html[data-building-style="yeonnam"] {--brio-forest:#24464d;--brio-cream:#e8efee;
 .op-building-choice {display:grid;gap:7px;padding:10px;background:#fbf6e9;border:1px solid #d8cbb3;border-radius:8px;cursor:pointer;color:#23432f}
 .op-building-choice:has(input:checked){outline:2px solid #52744d;background:#f1f3df}
 .op-building-choice small {font-size:12px}
+.op-margin-choice > img {display:block;width:100%;height:auto;aspect-ratio:3/1;border-radius:4px}
+.brio-lobby-layout,.brio-intro-copy {display:contents}
+
+@media (min-width:831px) {
+  .brio-house .brio-lobby {
+    position:relative;isolation:isolate;display:block;container-type:size;max-width:none;padding:0;
+  }
+  .brio-lobby-layout {
+    display:grid;height:100%;align-items:center;
+    padding-right:clamp(24px,5vw,150px);
+    grid-template-columns:minmax(0,1fr) min(60cqw,calc(100cqh * var(--desktop-ratio) + var(--rail)));
+    grid-template-rows:minmax(0,1fr);
+  }
+  .brio-house .brio-map {width:100%}
+  .brio-lobby .brio-intro {
+    position:relative;isolation:isolate;box-sizing:border-box;
+    display:flex;flex-direction:column;align-self:center;justify-self:center;
+    width:min(calc(100% - 36px),380px);
+    max-height:calc(100% - 20px);
+    margin:0;padding:0;
+    gap:clamp(14px,2.5vh,26px);
+  }
+  .brio-intro-copy {display:flow-root;position:relative;isolation:isolate;flex:none;text-align:center;text-shadow:0 1px 2px var(--brio-surface)}
+  .brio-intro-copy::before {content:"";position:absolute;z-index:-1;pointer-events:none;inset:-28% -10%;background:radial-gradient(ellipse,var(--brio-surface) 32%,transparent 73%)}
+  .brio-intro-copy h1 {max-height:27vh;overflow:auto;font-size:clamp(27px,min(2.65vw,5.1vh),43px);line-height:1.16;text-wrap:balance}
+  .brio-intro-copy p {margin:8px 0 0;font-size:clamp(13px,1.07vw,16px);line-height:1.55;color:var(--brio-text)}
+  .brio-lobby::before {
+    content:"";
+    position:absolute;
+    z-index:-1;
+    pointer-events:none;
+    background-repeat:no-repeat;
+    background-image:var(--margin-panorama);
+    inset-inline:0;
+    bottom:0;
+    height:min(100%,33.3333vw);
+    background-size:cover;
+    background-position:center bottom;
+    mask-image:linear-gradient(to bottom,transparent,#000 26%);
+  }
+  .brio-art picture {mask-image:linear-gradient(to bottom,transparent,#000 3%,#000 94%,transparent),linear-gradient(to right,transparent,#000 3%,#000 97%,transparent);mask-composite:intersect}
+  .brio-levels .brio-sign {background-color:color-mix(in srgb,var(--brio-surface) 90%,transparent)}
+}
 .op-building-style-note {font-weight:700;color:#416249}
 .op-building-pair {display:grid;grid-template-columns:1fr 1fr;gap:3px}
 .op-building-pair img {display:block;width:100%;height:118px;object-fit:contain;background:#f7edd8}
@@ -244,8 +322,8 @@ html[data-building-style="yeonnam"] {--brio-forest:#24464d;--brio-cream:#e8efee;
   .brio-lobby {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:8px;padding:8px 8px 6px}
   .brio-intro {padding:0 3%;display:flex;align-items:end;justify-content:space-between;gap:8px}
   .brio-intro h1 {font-size:clamp(19px,min(6.5vw,5vh),35px);line-height:1.2}
-  .brio-intro p {display:none}
-  .brio-intro small {max-width:105px;flex:none;margin:0;border:0;padding:0;color:#655e48;font-size:11px}
+  .brio-intro-copy p {display:none}
+  .brio-intro-copy small {max-width:105px;flex:none;margin:0;border:0;padding:0;color:#655e48;font-size:11px}
   .brio-scene {--image-ratio:var(--mobile-ratio);--rail:clamp(0px,calc(100cqw - 100cqh * var(--image-ratio)),112px)}
   .brio-classic .brio-levels {grid-template-rows:20% 15.5% 16.5% 16% 32%}
   .brio-sign {
@@ -310,11 +388,11 @@ html[data-building-style="yeonnam"] {--brio-forest:#24464d;--brio-cream:#e8efee;
 @media(max-width:380px) {
   .brio-house .brio-mast .brio-word img {width:108px}
   .brio-house .brio-mast {column-gap:8px}
-  .brio-intro small {max-width:80px}
+  .brio-intro-copy small {max-width:80px}
 }
 @media(max-height:520px) {
   .brio-house .brio-mast {min-height:48px;padding-block:2px}
-  .brio-intro small,.brio-sign small {display:none}
+  .brio-intro-copy small,.brio-sign small {display:none}
 }
 @media(max-width:830px) and (max-height:500px) and (orientation:landscape) {
   .brio-lobby {grid-template-columns:minmax(0,.8fr) minmax(0,1.7fr);grid-template-rows:minmax(0,1fr);padding:0 16px 5px}

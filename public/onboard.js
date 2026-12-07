@@ -44,7 +44,7 @@ function profileMarkup({ user, esc, storeName, linked }) {
   return `<div class="onb onb-profile" data-onb="profile"><div class="onb-dim"></div>
   <form class="onb-card" data-onb-form="profile" role="dialog" aria-modal="true" aria-labelledby="onb-profile-title" novalidate>
     <div class="onb-scroll">
-    <h2 id="onb-profile-title">프로필 설정</h2>
+    <h2 id="onb-profile-title" tabindex="-1">프로필 설정</h2>
     ${storeName ? `<p class="onb-store">${svg(ico.store, 15)}<span><span><strong>${esc(storeName)}</strong> 소속으로 장보기를 시작해요</span>${linked ? "<small>가맹점에서 받은 링크·QR로 들어와서 따로 고르지 않아도 돼요</small>" : ""}</span></p>` : ""}
     <label class="onb-label" for="onb-name">닉네임</label>
     <div class="onb-guide"><p>${svg(ico.bulb, 15)} <strong>닉네임 작성 가이드</strong></p><p>픽업할 때 점주님이 바로 알아볼 수 있게 아래처럼 지어 주세요.</p>
@@ -85,7 +85,7 @@ export function showOnboard(step, ctx) {
   current = ctx;
   document.body.insertAdjacentHTML("beforeend", step === "consent" ? consentMarkup(ctx) : profileMarkup(ctx));
   document.body.classList.add("onb-open");
-  document.querySelector(step === "consent" ? "[data-onb-all]" : "#onb-name")?.focus({ preventScroll: true });
+  document.querySelector(step === "consent" ? "[data-onb-all]" : "#onb-profile-title")?.focus({ preventScroll: true });
 }
 
 function syncConsent(form) {

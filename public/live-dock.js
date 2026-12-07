@@ -3,6 +3,7 @@
 // 화면 전환 뒤 상태는 #app 변경을 지켜보며 맞춘다. 가맹점 경유 고객이 아니면(data.gate) 띄우지 않는다.
 const SHOW_ON = new Set(["home", "mall", "shop", "floor", "product", "regular", "search", "extra", "cart", "wish", "stores", "orders", "my", "inbox", "help", "contact", "choose-store", "mall-stores"]);
 import { watchGate } from "./live-gate.js";
+import { miniPlayerProduct } from "./live-product.js";
 const POS_KEY = "conbrio:live-dock-pos";
 const STATE = { live: "LIVE", paused: "잠시 멈춤", scheduled: "방송 예정", rehearsal: "방송 준비", vod: "다시보기", ended: "방송 종료", processing: "다시보기 준비" };
 
@@ -56,15 +57,10 @@ function videoMarkup(b) {
 function productRow(b) {
   const { esc, money, imageUrl } = ctx;
   const products = ctx.data().products || [];
-  const ids = b.featuredProduct ? [b.featuredProduct] : (b.productIds || []).slice(0, 3);
-  const items = ids.map((id) => products.find((p) => p.id === id)).filter(Boolean);
-  if (!items.length) return "";
-  return `<div class="ld-products">${b.featuredProduct ? '<p class="ld-now">지금 소개 중</p>' : '<p class="ld-now">방송 상품</p>'}${items
-    .map(
-      (p) =>
-        `<div class="ld-product"><a href="#product/${encodeURIComponent(p.id)}"><img src="${imageUrl(p.image)}" alt="" loading="lazy"><span><b>${esc(p.name)}</b><small>${p.priceType === "live" ? "라이브 특가 " : ""}${money(p.price)}</small></span></a>${p.stock > 0 && !(Date.parse(p.deadline) <= Date.now()) ? `<button type="button" data-ld="quick" data-id="${esc(p.id)}">담기</button>` : ""}</div>`,
-    )
-    .join("")}</div>`;
+  const p = miniPlayerProduct(b, products);
+  if (!p) return "";
+  return `<div class="ld-products"><p class="ld-now">${b.featuredProduct ? "지금 소개 중" : "방송 상품"}</p>
+    <div class="ld-product"><a href="#product/${encodeURIComponent(p.id)}"><img src="${imageUrl(p.image)}" alt="" loading="lazy"><span><b>${esc(p.name)}</b><small>${p.priceType === "live" ? "라이브 특가 " : ""}${money(p.price)}</small></span></a>${p.stock > 0 && !(Date.parse(p.deadline) <= Date.now()) ? `<button type="button" data-ld="quick" data-id="${esc(p.id)}">담기</button>` : ""}</div></div>`;
 }
 
 function panelMarkup(b) {

@@ -152,6 +152,7 @@ for (const [table, field, definition] of [
   ["broadcasts", "provider", "TEXT NOT NULL DEFAULT 'demo'"],
   ["broadcasts", "playbackUrl", "TEXT NOT NULL DEFAULT ''"],
   ["broadcasts", "vodUrl", "TEXT NOT NULL DEFAULT ''"],
+  ["broadcasts", "previewUrl", "TEXT NOT NULL DEFAULT ''"],
   ["broadcasts", "featuredProduct", "TEXT NOT NULL DEFAULT ''"],
   ["products", "kind", "TEXT NOT NULL DEFAULT ''"],
   ["users", "needsPickup", "INTEGER NOT NULL DEFAULT 0"],

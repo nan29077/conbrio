@@ -18,6 +18,18 @@ const buildingStyles = [
   { id: "hannam", name: "한남 스톤 아틀리에", detail: "곡선 석재와 통창 너머로 보이는 상담실과 마켓", type: "실사 · 층별 인물 움직임" },
   { id: "yeonnam", name: "연남 나이트 마켓", detail: "푸른 저녁의 청록 타일과 따뜻하게 불을 밝힌 매장", type: "실사 · 층별 인물 움직임" },
 ];
+const marginStyles = [
+  { id: "market", name: "아침 청과점", type: "실사" },
+  { id: "grocery", name: "가족과 동네 마트", type: "실사" },
+  { id: "night", name: "등불 아래 저녁 장터", type: "야간 실사" },
+  { id: "anime", name: "벚꽃 골목 식료품점", type: "애니메이션" },
+  { id: "clay", name: "말랑한 과일 수레", type: "클레이" },
+  { id: "paper", name: "종이로 접은 과수원", type: "페이퍼 아트" },
+  { id: "watercolor", name: "제주 감귤밭", type: "수채화" },
+  { id: "pixel", name: "골목 빵집", type: "픽셀 아트" },
+  { id: "risograph", name: "배와 장바구니", type: "리소그래프" },
+  { id: "felt", name: "포근한 채소 가게", type: "펠트 미니어처" },
+];
 const copyFields: Record<string, Record<string,number>> = {
   entrance: { slogan:90 },
   franchise: { franchiseHeadline:95, franchiseIntro:270 },
@@ -31,6 +43,7 @@ export function siteAppearance() {
   const saved = JSON.parse(one("SELECT config FROM siteAppearance WHERE id=1")?.config || "{}");
   const result: Record<string,string> = {
     buildingStyle: buildingStyles.find(style => style.id === saved.buildingStyle)?.id || "classic",
+    marginStyle: marginStyles.find(style => style.id === saved.marginStyle)?.id || "market",
     font: (findFont(saved.font) || defaultFont).id,
   };
   for (const panel of Object.values(copyFields)) {
@@ -102,6 +115,7 @@ export function mallOperations(user: Row) {
     banners: gallery("flyer"),
     shareRates: admin ? rows("SELECT * FROM storeShares") : [],
     buildingStyles: admin ? buildingStyles : [],
+    marginStyles: admin ? marginStyles : [],
     fonts: admin ? appFonts : [],
   };
 }
@@ -142,6 +156,10 @@ export function saveAppearance(input: Row) {
     const selected = buildingStyles.find(style => style.id === input.buildingStyle);
     ensure(selected, "등록된 건물 스타일을 선택해 주세요.");
     config.buildingStyle = selected.id;
+  } else if (scope === "margins") {
+    const selected = marginStyles.find(style => style.id === input.marginStyle);
+    ensure(selected, "등록된 여백 이미지를 선택해 주세요.");
+    config.marginStyle = selected.id;
   } else if (scope === "font") {
     const font = findFont(input.font);
     ensure(font, "등록된 글꼴을 선택해 주세요.");

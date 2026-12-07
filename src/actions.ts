@@ -734,11 +734,11 @@ export function action(user: Row | undefined, b: Row): any {
     case "broadcastStream": {
       const show = one("SELECT * FROM broadcasts WHERE id=?", str(b.broadcastId));
       ensure(show, "방송 회차가 없습니다.", 404);
-      const stream = streamSettings(b);
+      const stream = streamSettings({ ...b, previewUrl: b.previewUrl ?? show.previewUrl });
       ensure(show.state !== "vod" || stream.provider !== "ivs" || stream.vodUrl,
         "공개된 다시보기 주소를 입력해 주세요.");
-      run("UPDATE broadcasts SET provider=?,playbackUrl=?,vodUrl=? WHERE id=?",
-        stream.provider, stream.playbackUrl, stream.vodUrl, show.id);
+      run("UPDATE broadcasts SET provider=?,playbackUrl=?,vodUrl=?,previewUrl=? WHERE id=?",
+        stream.provider, stream.playbackUrl, stream.vodUrl, stream.previewUrl, show.id);
       return {};
     }
     case "broadcastFeature": {

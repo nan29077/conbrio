@@ -1451,12 +1451,20 @@ export async function renderOps(root, data, helpers) {
     const designControl = card("콘브리오 빌딩 디자인", form("siteAppearance",
       hidden("scope","building") + note("건물을 선택하면 PC·모바일 전경, 층별 장면과 사이트 색상이 함께 바뀝니다.") + `<div class="op-building-options">${designs}</div>`, "건물 디자인 적용"),
       '<a class="op-btn" href="#entry">빌딩 메인 보기</a>');
+    const marginChoices = (data.ops.marginStyles || []).map(style => {
+      const active = style.id === selected.marginStyle;
+      return `<label class="op-building-choice op-margin-choice"><img src="/media/margins/${text(style.id)}-preview.webp" alt="" loading="lazy" width="600" height="200"><span><input type="radio" name="marginStyle" value="${text(style.id)}" required ${active ? "checked" : ""}> <strong>${text(style.name)}</strong></span><small>${text(style.type)}${active ? " · 적용 중" : ""}</small></label>`;
+    }).join("");
+    const marginControl = card("여백 이미지 관리", form("siteAppearance",
+      hidden("scope","margins") + note("선택한 풍경이 PC 메인의 슬로건과 플레이어 뒤에서 건물 오른쪽까지 한 장으로 이어집니다.") +
+      `<div class="op-building-options" role="radiogroup" aria-label="PC 여백 이미지 시안">${marginChoices}</div>`, "여백 이미지 적용"),
+      '<a class="op-btn" href="#entry">PC 메인 보기</a>');
     const copy = [
       ["entrance","사이트 슬로건",[["slogan","사이트 슬로건",90]],"사이트 설정 저장"],
       ["franchise","가맹점 안내 문구",[["franchiseHeadline","가맹 안내 제목",95],["franchiseIntro","첫 장 소개 문구",270]],"가맹점 안내 저장"],
       ["buyer","구매자 홈 문구",[["buyerHeadline","대표 제목",90],["buyerIntro","대표 소개 문구",200]],"구매자 홈 저장"],
     ];
-    return designControl + fontControl + copy.map(([scope,title,fields,submit])=>card(title,form("siteAppearance",hidden("scope",scope) + fields.map(([key,label,max])=>field(label,input(key,selected[key],"text",`maxlength="${max}" placeholder="기본 문구 사용"`),true)).join(""),submit))).join("");
+    return marginControl + designControl + fontControl + copy.map(([scope,title,fields,submit])=>card(title,form("siteAppearance",hidden("scope",scope) + fields.map(([key,label,max])=>field(label,input(key,selected[key],"text",`maxlength="${max}" placeholder="기본 문구 사용"`),true)).join(""),submit))).join("");
   }
   function shareSettings() {
     const percentage = (rate) => rate == null ? "" : rate / 100;
@@ -1955,7 +1963,9 @@ export async function renderOps(root, data, helpers) {
   function broadcastStreamFields(b = {}) {
     return field("송출 방식", select("provider", [["demo", "시연 영상"], ["ivs", "AWS IVS"]], b.provider || "demo")) +
       field("AWS IVS 재생 URL", input("playbackUrl", b.playbackUrl || "", "url", 'maxlength="700" placeholder="https://…playback.live-video.net/….m3u8"'), true) +
-      field("다시보기 URL", input("vodUrl", b.vodUrl || "", "url", 'maxlength="700" placeholder="https://…/playlist.m3u8 또는 .mp4"'), true);
+      field("다시보기 URL", input("vodUrl", b.vodUrl || "", "url", 'maxlength="700" placeholder="https://…/playlist.m3u8 또는 .mp4"'), true) +
+      field("공개 라이브 미리보기 URL", input("previewUrl", b.previewUrl || "", "url", 'maxlength="700" placeholder="https://…/preview.m3u8"'), true) +
+      note("로그인 전에 보여줄 별도의 공개 HLS·MP4 영상을 연결하세요. 방송 중 갱신되는 썸네일 주소도 사용할 수 있습니다.");
   }
   // 신청 마감이 지난 상품은 새 방송에 넣을 수 없다(서버 편성 규칙과 같음).
   const closedSale = (p) => !!p.deadline && Date.parse(p.deadline) < Date.now();
@@ -3102,6 +3112,7 @@ export async function renderOps(root, data, helpers) {
           shareRate: "가맹점 배분률을 저장했습니다.",
           siteAppearance: {
             building: "빌딩 디자인을 적용했습니다.",
+            margins: "PC 여백 이미지를 적용했습니다.",
             entrance: "사이트 설정을 저장했습니다.",
             franchise: "가맹점 안내를 저장했습니다.",
             buyer: "구매자 홈을 저장했습니다.",

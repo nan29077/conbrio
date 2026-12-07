@@ -61,6 +61,10 @@ export async function mountStream(video) {
     if (lib?.isPlayerSupported) {
       player = lib.create();
       player.attachHTMLVideoElement(video);
+      if (video.autoplay) {
+        player.setMuted(video.muted);
+        player.setAutoplay(true);
+      }
       player.addEventListener(lib.PlayerEventType.ERROR, showError);
       player.load(source);
       return;

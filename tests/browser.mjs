@@ -282,6 +282,22 @@ try {
   }
   assert(await consent.isVisible());
   assert(await consent.getByRole("button", {name:"동의하고 시작하기"}).isDisabled());
+  await consent.locator(".onb-all").click();
+  await consent.getByRole("button", {name:"동의하고 시작하기"}).click();
+  const profileCard = newBuyer.locator('[data-onb-form="profile"]');
+  await profileCard.waitFor();
+  await newBuyer.setViewportSize({width:390,height:400});
+  await profileCard.getByLabel("추천인 닉네임", {exact:false}).fill("이웃");
+  for (const name of ["다음에","저장"]) {
+    const button = profileCard.getByRole("button", {name,exact:true});
+    await newBuyer.waitForFunction(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.bottom <= visualViewport.height && rect.top >= 0 &&
+        el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    }, await button.elementHandle());
+  }
+  await profileCard.getByRole("button", {name:"다음에"}).click();
+  await profileCard.waitFor({state:"detached"});
   await newBuyer.close();
   await page.goto(f.base + "/?store=unjeong&source=storeqr&invite=UNJEONG");
   await page.locator(".hero-photo img").waitFor();
@@ -439,7 +455,14 @@ try {
     .waitFor({ state: "detached" });
   await page.goto(f.base + "/#product/1");
   await page.locator("form[data-shop-form=add] button.btn.primary").click();
-  await page.goto(f.base + "/#cart");
+  await page.goto(f.base + "/#entry");
+  const entryHeader = page.locator(".brio-head-account");
+  await entryHeader.getByRole("button", {name:"라이브 보기"}).click();
+  assert.equal(await page.locator(".bl-panel video").count(), 0);
+  await page.locator(".bl-panel").getByRole("button", {name:"지금 시청하기"}).click();
+  await page.locator(".bl-panel video").waitFor();
+  await page.locator(".bl-panel-close").click();
+  await entryHeader.getByRole("link", {name:"장바구니 1개"}).click();
   await page.locator("[data-shop-form=quote] button").click();
   await page.locator("[data-shop=checkout]").click();
   await page.locator("[data-shop=qr]").click();
@@ -454,11 +477,28 @@ try {
     () => document.querySelector(".watch video")?.currentTime > 0,
   );
   // 라이브 채팅을 보내면 목록에 내 채팅으로 표시된다.
+  const originalSize = page.viewportSize();
+  for (const width of [320,390,430]) {
+    await page.setViewportSize({width,height:740});
+    await page.waitForFunction(() => document.querySelector(".watch").getBoundingClientRect().height === 740);
+    const [products,input,send] = await Promise.all([
+      page.locator(".w-products-btn").boundingBox(),
+      page.getByLabel("채팅 입력").boundingBox(),
+      page.getByRole("button",{name:"채팅 보내기"}).boundingBox()
+    ]);
+    assert(products.x + products.width < input.x && input.x + input.width < send.x);
+    assert(send.x + send.width <= width && send.y + send.height <= 740);
+    assert(Math.abs(products.y - input.y) < 1 && Math.abs(send.y - input.y) < 1);
+  }
+  await page.locator(".w-products-btn").click();
+  await page.locator(".w-pane-products .w-row").first().waitFor();
+  await page.locator(".w-sheet-head").getByRole("button",{name:"닫기"}).click();
   await page.getByLabel("채팅 입력").fill("브라우저 테스트 채팅");
-  await page.getByLabel("채팅 입력").press("Enter");
+  await page.getByRole("button",{name:"채팅 보내기"}).click();
   await page
     .locator(".chat-line.mine", { hasText: "브라우저 테스트 채팅" })
     .waitFor();
+  await page.setViewportSize(originalSize);
   const studio = f.client();
   await studio.act("login", { role: "admin" });
   const playbackUrl =
@@ -474,6 +514,8 @@ try {
       contentType: "text/javascript",
       body: `window.IVSPlayer = { isPlayerSupported: true, PlayerEventType: {ERROR: "Error"}, create: () => ({
       attachHTMLVideoElement(video) { this.video = video },
+      setMuted(value) { this.video.muted = value },
+      setAutoplay(value) { this.video.autoplay = value },
       addEventListener() {}, delete() {},
       load(url) { this.video.dataset.loadedSource = url }
     }) };`,
@@ -499,6 +541,18 @@ try {
     await p.locator("[data-role=" + role + "]").click();
     await p.locator(".op-kpis").first().waitFor();
     assert.equal((await (await p.request.get(f.base+"/api/state")).json()).user.role,role);
+    await p.goto(f.base + "/#my");
+    const dashboardLink = p.getByRole("link", {name:"운영 대시보드", exact:true});
+    await dashboardLink.waitFor();
+    for (const width of [360,1440]) {
+      await p.setViewportSize({width,height:800});
+      assert.equal(await p.locator(".main-area > :first-child .page-title").innerText(), "마이페이지");
+      assert.equal(await p.locator(".brio-context").count(), 0);
+    }
+    const background = el => getComputedStyle(el).backgroundColor;
+    assert.equal(await dashboardLink.evaluate(background), await p.getByRole("button", {name:"프로필 변경"}).evaluate(background));
+    await dashboardLink.click();
+    await p.locator(".op-kpis").first().waitFor();
     assert.equal(await p.locator(".op-brand").getAttribute("href"), "/");
     const account = p.locator(".op-side .op-sidebar-account");
     for (const width of [360,1440]) {
@@ -696,6 +750,28 @@ try {
           await p.screenshot({path:`test-results/building-${style}-${width}.png`});
         }
         const walker = p.locator(".brio-walk").first();
+        for (const figure of await p.locator(".brio-walk").all()) {
+          const poses = await figure.evaluate(el => {
+            const animations = el.getAnimations({subtree:true});
+            const sample = fraction => {
+              for (const animation of animations) {
+                const {duration,delay} = animation.effect.getTiming();
+                animation.pause();
+                animation.currentTime = delay + (1 + fraction) * duration;
+              }
+              const sprite = getComputedStyle(el,"::after");
+              return {x:el.getBoundingClientRect().x, foot:sprite.backgroundPositionX,
+                facing:Math.sign(new DOMMatrixReadOnly(sprite.transform).a)};
+            };
+            const samples = [.28,.39,.55,.85].map(sample);
+            animations.forEach(animation=>animation.play());
+            return samples;
+          });
+          assert.equal(poses[0].x, poses[1].x);
+          assert.equal(poses[0].foot, poses[1].foot);
+          assert(Math.abs(poses[2].x - poses[1].x) > 1);
+          assert.equal(poses[2].facing, -poses[3].facing);
+        }
         await p.locator(".brio-person").evaluateAll(people => Promise.all(people.map(async person => {
           const sprite = person.classList.contains("brio-walk") ? getComputedStyle(person, "::after") : getComputedStyle(person);
           const image = new Image();

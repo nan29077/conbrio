@@ -37,7 +37,15 @@ test("본사 스트리밍 설정, 소개 상품 지정과 VOD 공개 조건", as
   await owner.act("broadcastStream", stream, 403);
   await admin.act("broadcastStream", { ...stream, playbackUrl: "https://playback.live-video.net.evil.example/demo.m3u8" }, 400);
   await admin.act("broadcastStream", { ...stream, playbackUrl: playbackUrl + "?token=private" }, 400);
-  await admin.act("broadcastStream", stream);
+  const previewUrl = "https://example.cloudfront.net/latest_thumbnail/thumb.jpg";
+  await admin.act("broadcastStream", { ...stream, previewUrl: playbackUrl }, 400);
+  const publicClip = "https://example.cloudfront.net/preview/live.m3u8";
+  await admin.act("broadcastStream", { ...stream, previewUrl: publicClip });
+  const guestShow = (await guest.state()).broadcasts.find(b => b.id === "today");
+  assert.equal(guestShow.previewUrl, publicClip);
+  assert.equal("playbackUrl" in guestShow, false);
+  await admin.act("broadcastStream", { ...stream, previewUrl });
+  assert.equal((await guest.state()).broadcasts.find(b => b.id === "today").previewUrl, previewUrl);
   await admin.act("broadcastFeature", { broadcastId: "today", productId: "2" }, 400);
   await admin.act("broadcastFeature", { broadcastId: "today", productId: "1" });
   await admin.act("broadcastState", { broadcastId: "today", state: "live" });
@@ -89,6 +97,20 @@ test("점포별 콘브리오몰 공개, 가격 계층, 권한과 이미지 설�
   assert.equal(access.mall.eligible, true);
   assert.equal((await owner.state()).ops.malls.length, 1);
   assert.deepEqual((await owner.state()).ops.buildingStyles, []);
+  assert.deepEqual((await owner.state()).ops.marginStyles, []);
+  const margins = (await admin.state()).ops.marginStyles;
+  assert.equal(margins.length, 10);
+  assert.equal((await guest.state()).appearance.marginStyle, "market");
+  for (const {id: marginStyle} of margins) {
+    await admin.act("siteAppearance", { scope: "margins", marginStyle });
+    for (const suffix of [".webp", "-preview.webp"]) {
+      const asset = await guest.get(`/media/margins/${marginStyle}${suffix}`);
+      assert.equal(asset.headers.get("content-type"), "image/webp");
+      await asset.arrayBuffer();
+    }
+  }
+  await admin.act("siteAppearance", { scope: "margins", marginStyle: "missing" }, 400);
+  await owner.act("siteAppearance", { scope: "margins", marginStyle: "market" }, 403);
   const buildingStyles = (await admin.state()).ops.buildingStyles;
   assert.equal(buildingStyles.length, 13);
   assert.equal(buildingStyles.filter(style => style.type).length, 8);
@@ -118,6 +140,7 @@ test("점포별 콘브리오몰 공개, 가격 계층, 권한과 이미지 설�
   assert.equal(appearance.franchiseHeadline, "새 가맹점 제목");
   assert.equal(appearance.buyerHeadline, "새 구매자 제목");
   assert.equal(appearance.slogan, "테스트 사이트 슬로건");
+  assert.equal(appearance.marginStyle, margins.at(-1).id);
   await owner.act("siteAppearance", { scope: "font", font: "pretendard" }, 403);
   await admin.act("siteAppearance", { scope: "font", font: "outside-catalog" }, 400);
   assert.equal((await admin.state()).ops.fonts.length, 10);
