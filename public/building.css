@@ -104,6 +104,36 @@ html[data-building-style="clay"] {--brio-forest:#325448;--brio-cream:#f5ede0;--b
 .brio-art {width:calc(100% - var(--rail));mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent)}
 .brio-art picture,.brio-art img {display:block;width:100%}
 .brio-art img {height:auto;aspect-ratio:var(--image-ratio);object-fit:contain}
+.brio-art:has(.brio-residents) {position:relative;mask-image:none}
+.brio-residents {position:absolute;inset:0;pointer-events:none}
+.brio-pane {position:absolute;overflow:hidden}
+.brio-person {display:block;height:100%;width:auto;aspect-ratio:5/8;margin-inline:auto;background:left center / 400% 100% no-repeat;filter:var(--window-light,brightness(.84) saturate(.82));animation:brio-work 3.2s steps(4,end) var(--phase) infinite}
+.brio-consultant {background-image:url("/media/building/residents/consultant.webp")}
+.brio-host {background-image:url("/media/building/residents/host.webp");animation-duration:2.8s}
+.brio-grocer {background-image:url("/media/building/residents/grocer.webp");animation-duration:3.6s}
+/* Furniture and roof parapets hide the lower part of figures set back from the glass. */
+.brio-pane:nth-child(1) {clip-path:inset(0 0 15%)}
+.brio-pane:has(.brio-walk) {mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
+.brio-pane:nth-child(2) {clip-path:inset(0 0 16%)}
+.brio-pane:nth-child(3),.brio-pane:nth-child(4) {clip-path:inset(0 0 38%)}
+.brio-walk {position:relative;margin:0;aspect-ratio:3/4;background:none;animation:brio-cross 6.8s linear var(--phase) infinite}
+.brio-walk::after {content:"";display:block;height:100%;background:url("/media/building/residents/walk.webp") left center / 800% 100% no-repeat;animation:brio-stride 1.15s steps(8,end) var(--phase) infinite}
+.brio-pane:last-child .brio-walk {animation-duration:5.3s}
+@keyframes brio-cross {from {left:0;transform:translateX(-100%)} to {left:100%;transform:translateX(0)}}
+@keyframes brio-stride {to {background-position-x:calc(100% * 8 / 7)}}
+@keyframes brio-work {to {background-position-x:calc(100% * 4 / 3)}}
+.brio-motion-control {display:flex;align-items:center;gap:5px;width:fit-content;min-height:32px;font-size:12px;cursor:pointer}
+.brio-motion-control input {accent-color:var(--brio-forest)}
+.brio-house:has(.brio-motion-control input:checked) .brio-person,
+.brio-house:has(.brio-motion-control input:checked) .brio-walk::after {animation-play-state:paused}
+@media(prefers-reduced-motion:reduce) {
+  .brio-motion-control {display:none}
+  .brio-walk {left:20%}
+  .brio-walk::after {animation:none}
+}
+html[data-building-style="seongsu"] {--brio-forest:#633d30;--brio-cream:#f4ede5;--brio-rule:#c6b7a7;--brio-tint:#eadbd0;--brio-text:#483a33}
+html[data-building-style="hannam"] {--brio-forest:#4e503e;--brio-cream:#f5f2e9;--brio-rule:#c7c1ac;--brio-tint:#e8e5d8;--brio-text:#414238;--window-light:brightness(.91) saturate(.8)}
+html[data-building-style="yeonnam"] {--brio-forest:#24464d;--brio-cream:#e8efee;--brio-surface:#f4f6ef;--brio-rule:#afbfbc;--brio-tint:#d6e3e1;--brio-text:#304349;--window-light:sepia(.28) saturate(.95) brightness(.79)}
 .brio-levels {position:absolute;inset:0;display:grid;grid-template-rows:var(--room-tracks,19% 17% 17% 17% 30%)}
 .brio-classic .brio-levels {grid-template-rows:15% 17% 17% 16% 35%}
 .brio-levels a {position:relative;min-height:0;display:flex;align-items:center;justify-content:flex-end}

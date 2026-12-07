@@ -672,7 +672,49 @@ try {
         await p.locator("html").getAttribute("data-app-font"),
         "hahmlet",
       );
-      assert.equal(await p.locator("input[name=buildingStyle]").count(),10);
+      assert.equal(await p.locator("input[name=buildingStyle]").count(),13);
+      for (const style of ["seongsu", "hannam", "yeonnam"]) {
+        await p.locator(`input[name=buildingStyle][value=${style}]`).check();
+        await p.getByRole("button", {name:"건물 디자인 적용"}).click();
+        await p.getByText("빌딩 디자인을 적용했습니다.", {exact:true}).waitFor();
+        await p.goto(f.base + "/");
+        for (const width of [1440, 390]) {
+          await p.setViewportSize({width, height:width === 390 ? 844 : 900});
+          const photo = p.locator(".brio-art img");
+          const expectedSource = `/${style}/house${width === 390 ? "-mobile" : ""}.webp`;
+          await p.waitForFunction(path => document.querySelector(".brio-art img")?.currentSrc.endsWith(path), expectedSource);
+          await photo.evaluate(img => img.decode());
+          const panes = p.locator(".brio-pane");
+          assert.equal(await panes.count(), 5);
+          // A click through each occupied window must reach the matching floor link.
+          for (const [index, room] of ["roof","partner","studio","market","pickup"].entries()) {
+            assert.equal(await panes.nth(index).evaluate(el => {
+              const r = el.getBoundingClientRect();
+              return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2)?.closest("a")?.dataset.room;
+            }), room);
+          }
+          await p.screenshot({path:`test-results/building-${style}-${width}.png`});
+        }
+        const walker = p.locator(".brio-walk").first();
+        await p.locator(".brio-person").evaluateAll(people => Promise.all(people.map(async person => {
+          const sprite = person.classList.contains("brio-walk") ? getComputedStyle(person, "::after") : getComputedStyle(person);
+          const image = new Image();
+          image.src = sprite.backgroundImage.match(/url\("([^"]+)"\)/)[1];
+          await image.decode();
+        })));
+        const position = await walker.evaluate(el => el.getBoundingClientRect().x);
+        await p.waitForFunction(x => Math.abs(document.querySelector(".brio-walk").getBoundingClientRect().x-x) > 1, position);
+        const pause = p.getByRole("checkbox", {name:"인물 움직임 멈춤"});
+        await pause.check();
+        assert.deepEqual(await walker.evaluate(el => [getComputedStyle(el).animationPlayState, getComputedStyle(el,"::after").animationPlayState]), ["paused","paused"]);
+        await pause.uncheck();
+        await p.emulateMedia({reducedMotion:"reduce"});
+        assert.equal(await p.locator(".brio-art").evaluate(el => el.getAnimations({subtree:true}).length), 0);
+        await p.emulateMedia({reducedMotion:"no-preference"});
+        await p.locator('[data-room="studio"]').click();
+        await p.locator(`.brio-window img[src="/media/building/${style}/studio.webp"]`).evaluate(img => img.decode());
+        await p.goto(f.base + "/#ops/site");
+      }
       assert.equal(await p.locator("select[name=partnerDesktop]").count(),0);
       await p.locator('input[name=buildingStyle][value=clay]').check();
       await p.getByRole("button",{name:"건물 디자인 적용"}).click();

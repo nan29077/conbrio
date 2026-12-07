@@ -14,6 +14,9 @@ const buildingStyles = [
   { id: "glasshouse", name: "유리 온실 마켓", detail: "통유리와 밝은 오크 진열대", type: "실사풍" },
   { id: "storybook", name: "동화 속 장보기", detail: "꽃 화분과 손그림 이웃들", type: "동화풍" },
   { id: "clay", name: "클레이 마을", detail: "민트색 가게와 말랑한 점토 캐릭터", type: "클레이풍" },
+  { id: "seongsu", name: "성수 벽돌 마켓", detail: "오후 햇살이 드는 적벽돌 상회와 옥상 테라스", type: "실사 · 층별 인물 움직임" },
+  { id: "hannam", name: "한남 스톤 아틀리에", detail: "곡선 석재와 통창 너머로 보이는 상담실과 마켓", type: "실사 · 층별 인물 움직임" },
+  { id: "yeonnam", name: "연남 나이트 마켓", detail: "푸른 저녁의 청록 타일과 따뜻하게 불을 밝힌 매장", type: "실사 · 층별 인물 움직임" },
 ];
 const copyFields: Record<string, Record<string,number>> = {
   entrance: { slogan:90 },

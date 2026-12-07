@@ -30,7 +30,33 @@ const portraitTracks = {
   glasshouse: "20% 17% 18% 18% 27%",
   storybook: "17% 15% 16% 16% 36%",
   clay: "18% 18% 18% 17% 29%",
+  seongsu: "21% 18% 18% 16% 27%",
+  hannam: "22% 18% 18% 17% 25%",
+  yeonnam: "23% 18% 16% 17% 26%",
 };
+
+// Each rectangle follows a clear pane or terrace in the corresponding photograph.
+// Coordinates are percentages of the whole photo: left, top, width, figure height.
+const occupiedWindows = {
+  seongsu: [
+    ["walk", 52, 11.9, 25, 6.6], ["consultant", 56, 31.3, 8, 6.4],
+    ["host", 44, 48.7, 8, 6.8], ["grocer", 58, 64.4, 8, 7.4], ["walk", 45, 80.1, 22, 8.5],
+  ],
+  hannam: [
+    ["walk", 34, 12.0, 20, 6.9], ["consultant", 49, 31.3, 8, 6.7],
+    ["host", 42, 48.6, 8, 7.2], ["grocer", 40, 65.3, 8, 6.7], ["walk", 62, 82.4, 15, 8.7],
+  ],
+  yeonnam: [
+    ["walk", 39, 14.1, 20, 6.7], ["consultant", 51, 32.1, 8, 6.5],
+    ["host", 62, 49.0, 8, 6.7], ["grocer", 38, 64.4, 8, 7.2], ["walk", 49, 80.2, 13, 8.8],
+  ],
+};
+function residents(windows) {
+  if (!windows) return "";
+  return `<div class="brio-residents" aria-hidden="true">${windows.map(([role, x, y, width, height], i) =>
+    `<span class="brio-pane" style="left:${x}%;top:${y}%;width:${width}%;height:${height}%;--phase:-${i * 1.43 + 2}s"><span class="brio-person brio-${role}"></span></span>`
+  ).join("")}</div>`;
+}
 
 export function buildingHome(style, slogan, signedIn) {
   const classic = !style || style === "classic";
@@ -40,8 +66,9 @@ export function buildingHome(style, slogan, signedIn) {
   const sceneStyle = `--desktop-ratio:${imageRatio};--mobile-ratio:${mobileRatio}${tracks ? ";--room-tracks:"+tracks : ""}`;
   const artwork = picture(style,"house","정원, 상담실, 방송 스튜디오, 공동구매 마켓과 픽업 매장이 있는 콘브리오 빌딩");
   return `<div class="brio-house ${classic ? "brio-classic" : ""}" style="${sceneStyle}"><header class="brio-mast">${menuButton()}${wordmark}<div class="brio-head-account"><a href="${signedIn ? "#my" : "#login"}">${signedIn ? "마이페이지" : "로그인"}</a>${signedIn ? "" : '<a href="#login/register">회원가입</a>'}</div></header>
-    <section class="brio-lobby"><div class="brio-intro"><h1>${slogan || "함께 담고,<br>동네에서 만나요."}</h1><p>우리 동네가 함께 모이면,<br>좋은 식재료를 더 좋은 가격으로.</p><small>층을 선택해 둘러보세요 <span aria-hidden="true">↗</span></small></div>
-    <div class="brio-scene"><div class="brio-map"><div class="brio-art">${artwork}</div>
+    <section class="brio-lobby"><div class="brio-intro"><h1>${slogan || "함께 담고,<br>동네에서 만나요."}</h1><p>우리 동네가 함께 모이면,<br>좋은 식재료를 더 좋은 가격으로.</p><div><small>층을 선택해 둘러보세요 <span aria-hidden="true">↗</span></small>
+    ${occupiedWindows[style] ? '<label class="brio-motion-control"><input type="checkbox">인물 움직임 멈춤</label>' : ""}</div></div>
+    <div class="brio-scene"><div class="brio-map"><div class="brio-art">${artwork}${residents(occupiedWindows[style])}</div>
     <nav class="brio-levels" aria-label="건물 층별 안내">${floors.map(f => `<a href="${href(f)}" data-room="${f.id}" aria-label="${f.code} ${f.title}"><span class="brio-sign"><em>${f.code}</em><span><strong>${f.short}</strong><small>${f.note}</small></span></span></a>`).join("")}</nav>
     </div></div></section></div>`;
 }

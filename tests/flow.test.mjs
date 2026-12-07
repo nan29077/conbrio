@@ -90,8 +90,8 @@ test("점포별 콘브리오몰 공개, 가격 계층, 권한과 이미지 설�
   assert.equal((await owner.state()).ops.malls.length, 1);
   assert.deepEqual((await owner.state()).ops.buildingStyles, []);
   const buildingStyles = (await admin.state()).ops.buildingStyles;
-  assert.equal(buildingStyles.length, 10);
-  assert.equal(buildingStyles.filter(style => style.type).length, 5);
+  assert.equal(buildingStyles.length, 13);
+  assert.equal(buildingStyles.filter(style => style.type).length, 8);
   for (const {id: buildingStyle} of buildingStyles.filter(style => style.type)) {
     await admin.act("siteAppearance", { scope: "building", buildingStyle });
     assert.equal((await guest.state()).appearance.buildingStyle, buildingStyle);
