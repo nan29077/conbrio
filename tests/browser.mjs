@@ -670,7 +670,7 @@ try {
       });
       await shopper.goto(f.base + "/?mall=unjeong");
       await shopper.getByText("링크 없이 들어오면 정가로 보여요.",{exact:true}).waitFor();
-      const liveButton = shopper.locator(".ld-fab");
+      const liveButton = shopper.locator(".mall-float .bl-fab");
       await liveButton.waitFor();
       const liveBounds = await liveButton.boundingBox();
       const navBounds = await shopper.locator(".bottom-nav").boundingBox();

@@ -624,6 +624,7 @@ html:has(.nav-drawer[open]) {
     padding-right: 4px;
     pointer-events: auto;
   }
+  .shop .mall-navigation:has(.mall-float .bl-fab) .bottom-nav,
   body.live-dock-on .shop .mall-navigation .bottom-nav {
     padding-right: calc(65px + env(safe-area-inset-right));
   }

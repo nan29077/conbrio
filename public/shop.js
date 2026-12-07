@@ -2,7 +2,7 @@ import { requestKey } from "./request-key.js";
 import { nearbyPage, bindNearby } from "./nearby.js";
 import { bindFloorMotion, buildingHome, buildingFloor, buildingNav } from "./building.js";
 import { mallPage, bindMall } from "./mall.js";
-import { startLiveDock } from "./live-dock.js";
+import { startLiveDock, syncLiveDock } from "./live-dock.js";
 import { watchGate } from "./live-gate.js";
 import { lobbyMarkup } from "./live-lobby.js";
 import { mountBrioLive } from "./brio-live.js";
@@ -287,7 +287,7 @@ function shell(body) {
     return `<div class="shop account-view"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<button class="account-jump" type="button" data-shop="account-fields">${label} ↓</button></div></header><div class="wrap main-area">${body}</div></div>`;
   }
   const pickupControl = mallId || active==="mall-stores" ? "" : `<button class="place" type="button" data-shop="stores" aria-label="내 픽업점 선택">${icon("pin",16)}<span>${esc(store().name || "픽업점 선택")}</span>${icon("down",13)}</button>`;
-  return `<div class="shop"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<nav class="desk-nav" aria-label="주요 메뉴">${nav(active)}</nav><div class="head-acts">${pickupControl}<button class="ib" data-shop="search" aria-label="상품 검색">${icon("search")}</button>${data.user ? `<a class="ib" href="#inbox" aria-label="알림함 ${unread()}개 새 알림">${icon("bell")}${unread() ? `<span class="qty-badge">${unread()}</span>` : ""}</a>` : ""}${bagLink("ib")}<a class="ib account" href="#my" aria-label="마이페이지">${icon("user")}</a></div></div></header><div class="${pagePart() === "home" ? "home-sections" : "wrap main-area"}">${body}</div><footer class="footer"><div class="wrap foot-inner"><div>${brand()}<p>${esc(data.brand.slogan || "함께 담고, 동네에서 만나요.")}</p></div><div>${esc(store().name)} · ${esc(store().hours || "수령 시간은 점포별 안내")}<br><a href="#help">고객센터 · 자주 묻는 질문</a> · <button class="text-link" data-shop="ticket">1:1 문의</button> · <button class="text-link" data-shop="share">콘브리오 공유하기</button><br><a href="#entry">건물 전체 보기</a> · <a href="#franchise">가맹점 안내</a> · <a href="#terms">이용약관</a> · <a href="#privacy"><strong>개인정보처리방침</strong></a></div></div></footer><div class="mobile-dock${mallId ? " mall-navigation" : ""}">${mallId ? "" : floatingActions()}<nav class="bottom-nav" aria-label="모바일 메뉴">${nav(active, true)}</nav></div></div>`;
+  return `<div class="shop"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<nav class="desk-nav" aria-label="주요 메뉴">${nav(active)}</nav><div class="head-acts">${pickupControl}<button class="ib" data-shop="search" aria-label="상품 검색">${icon("search")}</button>${data.user ? `<a class="ib" href="#inbox" aria-label="알림함 ${unread()}개 새 알림">${icon("bell")}${unread() ? `<span class="qty-badge">${unread()}</span>` : ""}</a>` : ""}${bagLink("ib")}<a class="ib account" href="#my" aria-label="마이페이지">${icon("user")}</a></div></div></header><div class="${pagePart() === "home" ? "home-sections" : "wrap main-area"}">${body}</div><footer class="footer"><div class="wrap foot-inner"><div>${brand()}<p>${esc(data.brand.slogan || "함께 담고, 동네에서 만나요.")}</p></div><div>${esc(store().name)} · ${esc(store().hours || "수령 시간은 점포별 안내")}<br><a href="#help">고객센터 · 자주 묻는 질문</a> · <button class="text-link" data-shop="ticket">1:1 문의</button> · <button class="text-link" data-shop="share">콘브리오 공유하기</button><br><a href="#entry">건물 전체 보기</a> · <a href="#franchise">가맹점 안내</a> · <a href="#terms">이용약관</a> · <a href="#privacy"><strong>개인정보처리방침</strong></a></div></div></footer><div class="mobile-dock${mallId ? " mall-navigation" : ""}">${mallId ? `<aside class="float-actions mall-float" aria-label="본사 라이브"></aside>` : floatingActions()}<nav class="bottom-nav" aria-label="모바일 메뉴">${nav(active, true)}</nav></div></div>`;
 }
 function page(title, lead, body, narrow = false) {
   return `<section class="subpage${narrow ? " narrow" : ""}"><a class="crumb" href="#home">${icon("back", 14)}홈</a><div class="page-head"><h1 class="page-title">${esc(title)}</h1>${lead ? `<p class="page-lead">${esc(lead)}</p>` : ""}</div>${body}</section>`;
@@ -1948,12 +1948,16 @@ let dockState = {};
 async function render() {
   await paint();
   mountDock();
+  // 오래된 LIVE 미니 플레이어(live-dock)는 새 버튼이 붙은 화면에서 숨긴다.
+  syncLiveDock();
 }
 // 서브 페이지 오른쪽 아래 라이브 버튼·미니 플레이어: 층 화면과 같은 플레이어(brio-live)를 문의하기 버튼 위에 단다.
 // 열어 둔 미니 플레이어는 다른 서브 페이지로 옮겨도 다시 열어 둔다.
 function mountDock() {
   const float = root.querySelector(".float-actions");
   if (entryPlayer || !float || float.closest(".bl-dock")) return;
+  // 콘브리오몰은 방송이 없으면 건물 층으로 보내지 않고 버튼을 숨긴다.
+  if (float.classList.contains("mall-float") && !data.showcase) return float.remove();
   const host = float.closest(".shop, .partner-site") || root.firstElementChild;
   host.classList.add("bl-dock");
   float.querySelector(".live-shortcut")?.remove();

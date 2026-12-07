@@ -76,10 +76,8 @@
   background: var(--brio-tint);
   box-shadow: var(--floor-shadow);
 }
-.brio-floor .brio-window picture,
-.brio-floor .brio-floor-sidephoto picture { display: block; height: 100%; }
-.brio-floor .brio-window img,
-.brio-floor .brio-floor-sidephoto img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.brio-floor .brio-window picture { display: block; height: 100%; }
+.brio-floor .brio-window img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .brio-floor .brio-actions { margin: 20px 0 0; }
 .brio-floor :is(.brio-actions a, .brio-actions button, .brio-live-feature button, .brio-pickup-desk a) {
   display: inline-flex;
@@ -131,24 +129,6 @@
   margin-bottom: 6px;
   color: var(--brio-forest);
   font: 700 13px/1.4 system-ui,sans-serif;
-}
-.brio-floor .brio-floor-editorial {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-  gap: clamp(18px, 4vw, 52px);
-  align-items: center;
-  margin-block: clamp(28px, 6vw, 62px);
-  padding: clamp(16px, 3vw, 34px);
-  border-radius: var(--floor-corner);
-  background: color-mix(in srgb, var(--brio-tint) 70%, var(--brio-cream));
-}
-.brio-floor .brio-floor-editorial .brio-floor-guide { margin: 0; }
-.brio-floor .brio-floor-editorial .brio-stories { grid-template-columns: 1fr; }
-.brio-floor .brio-floor-sidephoto {
-  overflow: hidden;
-  aspect-ratio: 1.45;
-  border-radius: var(--floor-corner);
-  background: var(--brio-tint);
 }
 .brio-floor .brio-floor-faq {
   padding: clamp(16px, 3vw, 32px);
@@ -219,9 +199,7 @@
   .brio-floor .brio-heading p { max-width: none; }
   .brio-floor .brio-heading .brio-actions { margin-top: 14px; }
   .brio-floor .brio-window { aspect-ratio: 2.25; }
-  .brio-floor .brio-floor-editorial { grid-template-columns: 1fr; gap: 16px; }
-  .brio-floor .brio-floor-sidephoto { aspect-ratio: 2.1; }
-  .brio-floor .brio-stories { grid-template-columns: 1fr; }
+      .brio-floor .brio-stories { grid-template-columns: 1fr; }
   .brio-floor .brio-floor-faq details:last-child { padding-bottom: 0; }
   .brio-floor .brio-live-feature { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); }
   .brio-floor .brio-live-feature > img { min-height: 100%; }

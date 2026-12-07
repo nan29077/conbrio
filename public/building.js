@@ -144,7 +144,6 @@ export function buildingFloor(id, content="", style="classic") {
   const links=actions[id].map(([name,to]) => to
     ? `<a href="#${to}">${name}<span aria-hidden="true">↗</span></a>`
     : `<button type="button" data-brio-jump>${name}<span aria-hidden="true">↓</span></button>`).join("");
-  const illustrated = id === "roof" || id === "partner";
   const steps = id === "pickup" || id === "partner";
   const Tag = steps ? "ol" : "div";
   const Item = steps ? "li" : "article";
@@ -163,7 +162,7 @@ export function buildingFloor(id, content="", style="classic") {
         <div class="brio-window">${picture(style,id,f.room+" 내부")}</div>
       </section>
       ${content ? `<div class="brio-floor-content" data-brio-content tabindex="-1">${content}</div>` : ""}
-      ${illustrated ? `<div class="brio-floor-editorial"><div class="brio-floor-sidephoto" data-floor-reveal>${picture(style,id === "roof" ? "market" : "pickup",id === "roof" ? "동네 공동구매 마켓" : "동네 매장 픽업 데스크",true)}</div>${guide}</div>` : guide}
+      ${guide}
       ${faq}
       <nav class="brio-floornav" aria-label="건물 층 둘러보기">${floorLinks(id)}</nav>
     </div></div>`;
