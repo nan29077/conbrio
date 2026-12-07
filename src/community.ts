@@ -2,7 +2,7 @@
 // 고객과 운영자가 주고받는 기능을 모은다.
 import { checkBroadcast, deleteBroadcast } from "./access.ts";
 import { one, rows, run, insert, id, now, notice, type Row } from "./db.ts";
-import { ensure, str, integer, datetime, scoped, memberView, liveTitle, ALL_STORES } from "./model.ts";
+import { ensure, str, integer, datetime, scoped, memberView, liveTitle, ALL_STORES, canCancelOrderSql } from "./model.ts";
 
 const chatGap = new Map<string, number>();
 const chatLimit = 200;
@@ -177,9 +177,9 @@ function rejectRefund(user: Row, b: Row) {
 }
 
 function cancelOrder(user: Row, b: Row) {
-  const o = one("SELECT * FROM orders WHERE id=?", str(b.orderId));
+  const o = one(`SELECT o.*,(${canCancelOrderSql}) AS canCancel FROM orders o WHERE o.id=?`, str(b.orderId));
   ensure(o && o.userId === user.id, "자신의 주문만 취소할 수 있습니다.", 403);
-  ensure(o.status === "paid", "입고 전 주문만 전체 취소를 요청할 수 있습니다.", 409);
+  ensure(o.canCancel, "입고 전 주문만 전체 취소를 요청할 수 있습니다.", 409);
   const reason = b.reason ? str(b.reason, 300) : "고객 전체 취소";
   let count = 0;
   for (const item of rows("SELECT * FROM items WHERE orderId=?", o.id)) {

@@ -552,7 +552,7 @@ export function fulfill(user: Row, b: Row) {
     );
   } else {
     ensure(
-      ["paid", "ready"].includes(group.status) && date <= day(),
+      ["paid", "ready"].includes(group.status) && date < day(),
       "수령 기한이 지난 주문을 선택해 주세요.",
       409,
     );

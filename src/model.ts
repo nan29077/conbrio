@@ -164,9 +164,18 @@ export function memberView(u: Row) {
     disabled: !!u.disabled,
   };
 }
+// 입고는 주문별이 아니라 점포·수령일·상품별로 검수한다.
+export const canCancelOrderSql = `o.status='paid' AND NOT EXISTS (
+  SELECT 1 FROM items i JOIN procurements p
+    ON p.storeId=o.storeId AND p.date=o.date AND p.productId=i.productId
+  WHERE i.orderId=o.id AND i.quantity>i.refunded
+    AND (p.received>0 OR p.damaged>0 OR p.missing>0)
+)`;
 export function orderList(where: string, ...args: string[]): Row[] {
   const result = rows(
-    "SELECT o.*,g.code,u.name AS customer FROM orders o JOIN pickupGroups g ON g.id=o.groupId JOIN users u ON u.id=o.userId WHERE " +
+    `SELECT o.*,g.code,u.name AS customer,s.name AS storeName,(${canCancelOrderSql}) AS canCancel
+      FROM orders o JOIN pickupGroups g ON g.id=o.groupId JOIN users u ON u.id=o.userId
+      JOIN stores s ON s.id=o.storeId WHERE ` +
       where +
       " ORDER BY o.created DESC,o.id",
     ...args,
@@ -320,7 +329,10 @@ function dashboard(u: Row) {
     orders,
     members,
     products,
-    procurements: select("procurements"),
+    procurements: admin ? select("procurements") : rows(
+      "SELECT id,storeId,productId,name,supplier,date,ordered,received,damaged,missing,status FROM procurements WHERE storeId=?",
+      sid,
+    ),
     settlements: select("settlements"),
     supplierSettlements: admin ? rows("SELECT * FROM supplierSettlements") : [],
     supplierDetails: admin ? rows("SELECT * FROM suppliers") : [],

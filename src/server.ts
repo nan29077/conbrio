@@ -337,13 +337,15 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         403,
       );
       const owner = user.role === "owner";
+      const search = query.get("q")?.trim();
       const list = orderList(
         owner ? "o.storeId=?" : "1=1",
         ...(owner ? [user.storeId] : []),
       ).filter(
         (o) =>
           (!query.get("status") || o.status === query.get("status")) &&
-          (!query.get("store") || o.storeId === query.get("store")),
+          (!query.get("store") || o.storeId === query.get("store")) &&
+          (!search || [o.id, o.customer, o.code, o.storeName].some(value => String(value).includes(search))),
       );
       const csv = (v: unknown) =>
         '"' +

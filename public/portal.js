@@ -111,7 +111,7 @@ export function franchise(appearance = {}) {
           ? esc(appearance.franchiseIntro)
           : c.lead;
       return `<section class="partner-slide slide-${c.id}" id="partner-${c.id}" aria-labelledby="partner-title-${c.id}">
-        <img class="slide-photo" src="${esc(selectedPhoto || `/media/${c.photo}.webp`)}" alt="${selectedPhoto ? `콘브리오 ${c.label}` : c.alt}" ${i === 0 ? 'fetchpriority="high"' : 'loading="lazy"'}>
+        <img class="slide-photo" width="1440" height="960" src="${esc(selectedPhoto || `/media/${c.photo}.webp`)}" alt="${selectedPhoto ? `콘브리오 ${c.label}` : c.alt}" ${i === 0 ? 'fetchpriority="high"' : 'loading="lazy"'}>
         <div class="slide-copy">
           <p class="slide-label">${i === 0 ? "본사 LIVE · 동네 공동구매" : c.label}</p>
           <${h} id="partner-title-${c.id}">${title}</${h}>

@@ -614,6 +614,9 @@ html:has(.nav-drawer[open]) {
     padding-right: 4px;
     pointer-events: auto;
   }
+  body.live-dock-on .shop .mall-navigation .bottom-nav {
+    padding-right: calc(65px + env(safe-area-inset-right));
+  }
   .shop .shop-float {
     position: absolute;
     bottom: calc(100% + 13px);

@@ -274,7 +274,14 @@ test("초대·가격·발주·입고·묶음 수령·정산 및 서버 권한", 
     (x) => x.productId === product.id,
   );
   assert.equal(po.ordered, 3);
+  assert.ok(!Object.hasOwn(po, "unitCost"));
+  assert.ok(Object.hasOwn((await a.state()).ops.procurements.find(x => x.id === po.id), "unitCost"));
+  const canCancel = async () => Boolean((await c.state()).orders.find(o => o.id === paid.orders[0].id).canCancel);
+  assert.equal(await canCancel(), true);
   await s.act("receive", { id: po.id, received: 2, damaged: 0, missing: 1 });
+  assert.equal(await canCancel(), false);
+  await c.act("cancelOrder", { orderId: paid.orders[0].id }, 409);
+  assert.ok((await c.state()).orders.find(o => o.id === secondDay.orders[0].id).canCancel);
   await s.act("prepare", { groupId }, 409);
   await s.act("receive", { id: po.id, received: 3, damaged: 0, missing: 0 });
   await s.act("prepare", { groupId });
@@ -638,6 +645,28 @@ test("라이브 채팅·찜·알림함·가맹 상담·전체 취소와 환불 �
   const ownerCsv = await (await s.get("/api/orders.csv")).text();
   assert.ok(ownerCsv.includes(orderId));
   assert.ok(!ownerCsv.includes("order-arrival"));
+  const filtered = await (await s.get("/api/orders.csv?q=" + orderId + "&status=paid")).text();
+  assert.equal(filtered.trim().split("\r\n").length, 2);
+  assert.ok(filtered.includes(orderId));
+  const differentStatus = await (await s.get("/api/orders.csv?q=" + orderId + "&status=picked")).text();
+  assert.equal(differentStatus.trim().split("\r\n").length, 1);
+});
+
+test("한국 날짜 기준 수령 당일에는 미수령으로 변경할 수 없다", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const owner = f.client(), buyer = f.client();
+  await owner.act("login", { role: "owner" });
+  await buyer.act("login", { role: "customer" });
+  const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  const product = (await buyer.state()).products.find(p => p.id === "1");
+  await owner.act("allocation", { storeId: "unjeong", productId: product.id, date: today, stock: 1 });
+  const { orders } = await buyer.act("checkout", {
+    storeId: "unjeong", key: "pickup-today",
+    items: [{ productId: product.id, price: product.price, quantity: 1, date: today }],
+  });
+  await owner.act("missed", { groupId: orders[0].groupId }, 409);
+  assert.equal((await buyer.state()).orders.find(o => o.id === orders[0].id).status, "paid");
 });
 
 test("점주 쿠폰 발급과 폐쇄몰 추천 링크", async (t) => {

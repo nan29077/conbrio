@@ -276,7 +276,7 @@ function shell(body) {
   const floor = {product:"market",search:"market",regular:"market",extra:"market",wish:"market",cart:"pickup",orders:"pickup",stores:"pickup","choose-store":"pickup",my:"pickup",inbox:"pickup",help:"pickup",contact:"pickup",story:"roof",terms:"roof",privacy:"roof"}[pagePart()];
   if (floor) body=floorContext(floor,data.appearance?.buildingStyle)+body;
   const pickupControl = mallId || active==="mall-stores" ? "" : `<button class="place" type="button" data-shop="stores" aria-label="내 픽업점 선택">${icon("pin",16)}<span>${esc(store().name || "픽업점 선택")}</span>${icon("down",13)}</button>`;
-  return `<div class="shop"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<nav class="desk-nav" aria-label="주요 메뉴">${nav(active)}</nav><div class="head-acts">${pickupControl}<button class="ib" data-shop="search" aria-label="상품 검색">${icon("search")}</button>${data.user ? `<a class="ib" href="#inbox" aria-label="알림함 ${unread()}개 새 알림">${icon("bell")}${unread() ? `<span class="qty-badge">${unread()}</span>` : ""}</a>` : ""}<a class="ib" href="#cart" aria-label="장바구니 ${quantity()}개">${icon("bag")}${quantity() ? `<span class="qty-badge">${quantity()}</span>` : ""}</a><a class="ib account" href="#my" aria-label="마이페이지">${icon("user")}</a></div></div></header><div class="${pagePart() === "home" ? "home-sections" : "wrap main-area"}">${body}</div><footer class="footer"><div class="wrap foot-inner"><div>${brand()}<p>${esc(data.brand.slogan || "함께 담고, 동네에서 만나요.")}</p></div><div>${esc(store().name)} · ${esc(store().hours || "수령 시간은 점포별 안내")}<br><a href="#help">고객센터 · 자주 묻는 질문</a> · <button class="text-link" data-shop="ticket">1:1 문의</button> · <button class="text-link" data-shop="share">콘브리오 공유하기</button><br><a href="#entry">건물 전체 보기</a> · <a href="#franchise">가맹점 안내</a> · <a href="#terms">이용약관</a> · <a href="#privacy"><strong>개인정보처리방침</strong></a></div></div></footer><div class="mobile-dock">${mallId ? "" : floatingActions()}<nav class="bottom-nav" aria-label="모바일 메뉴">${nav(active, true)}</nav></div></div>`;
+  return `<div class="shop"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<nav class="desk-nav" aria-label="주요 메뉴">${nav(active)}</nav><div class="head-acts">${pickupControl}<button class="ib" data-shop="search" aria-label="상품 검색">${icon("search")}</button>${data.user ? `<a class="ib" href="#inbox" aria-label="알림함 ${unread()}개 새 알림">${icon("bell")}${unread() ? `<span class="qty-badge">${unread()}</span>` : ""}</a>` : ""}<a class="ib" href="#cart" aria-label="장바구니 ${quantity()}개">${icon("bag")}${quantity() ? `<span class="qty-badge">${quantity()}</span>` : ""}</a><a class="ib account" href="#my" aria-label="마이페이지">${icon("user")}</a></div></div></header><div class="${pagePart() === "home" ? "home-sections" : "wrap main-area"}">${body}</div><footer class="footer"><div class="wrap foot-inner"><div>${brand()}<p>${esc(data.brand.slogan || "함께 담고, 동네에서 만나요.")}</p></div><div>${esc(store().name)} · ${esc(store().hours || "수령 시간은 점포별 안내")}<br><a href="#help">고객센터 · 자주 묻는 질문</a> · <button class="text-link" data-shop="ticket">1:1 문의</button> · <button class="text-link" data-shop="share">콘브리오 공유하기</button><br><a href="#entry">건물 전체 보기</a> · <a href="#franchise">가맹점 안내</a> · <a href="#terms">이용약관</a> · <a href="#privacy"><strong>개인정보처리방침</strong></a></div></div></footer><div class="mobile-dock${mallId ? " mall-navigation" : ""}">${mallId ? "" : floatingActions()}<nav class="bottom-nav" aria-label="모바일 메뉴">${nav(active, true)}</nav></div></div>`;
 }
 function page(title, lead, body, narrow = false) {
   return `<section class="subpage${narrow ? " narrow" : ""}"><a class="crumb" href="#home">${icon("back", 14)}홈</a><div class="page-head"><h1 class="page-title">${esc(title)}</h1>${lead ? `<p class="page-lead">${esc(lead)}</p>` : ""}</div>${body}</section>`;
@@ -981,7 +981,7 @@ function ordersPage() {
             const first = receipts[0],
               loc = data.stores.find((s) => s.id === first.storeId),
               open = receipts.some((r) => ["paid", "ready"].includes(r.status));
-            return `<article class="panel stack"><div class="line-row"><h2>${esc(loc?.name || first.storeId)}</h2><span class="badge">${dateLabel(first.date)}</span></div><p>수령번호 <strong class="total">${esc(first.code)}</strong> ${btn("수령 QR", "qr", `data-code="${esc(first.code)}"`)}</p>${receipts.map((o) => `<div class="entry"><div class="line-row"><strong>${statusName[o.status] || esc(o.status)}</strong><strong>${money(o.total)}</strong></div><p class="meta">${esc(o.id)} · ${timeLabel(o.created)}</p>${o.items.map((i) => receiptItem(o, i)).join("")}<div class="actions">${btn("이 주문 문의", "ticket", `data-order="${esc(o.id)}" data-store="${esc(o.storeId)}"`)}${o.status === "paid" && o.items.some((i) => receiptLeft(o, i) > 0) ? btn("전체 취소 요청", "cancel-order", `data-order="${esc(o.id)}"`) : ""}</div></div>`).join("")}${open ? `<div>${btn("같은 픽업에 더 담기", "extra", `data-store="${esc(first.storeId)}" data-date="${esc(first.date)}"`)}</div>` : ""}</article>`;
+            return `<article class="panel stack"><div class="line-row"><h2>${esc(loc?.name || first.storeId)}</h2><span class="badge">${dateLabel(first.date)}</span></div><p>수령번호 <strong class="total">${esc(first.code)}</strong> ${btn("수령 QR", "qr", `data-code="${esc(first.code)}"`)}</p>${receipts.map((o) => `<div class="entry"><div class="line-row"><strong>${statusName[o.status] || esc(o.status)}</strong><strong>${money(o.total)}</strong></div><p class="meta">${esc(o.id)} · ${timeLabel(o.created)}</p>${o.items.map((i) => receiptItem(o, i)).join("")}<div class="actions">${btn("이 주문 문의", "ticket", `data-order="${esc(o.id)}" data-store="${esc(o.storeId)}"`)}${o.canCancel && o.items.some((i) => receiptLeft(o, i) > 0) ? btn("전체 취소 요청", "cancel-order", `data-order="${esc(o.id)}"`) : ""}</div></div>`).join("")}${open ? `<div>${btn("같은 픽업에 더 담기", "extra", `data-store="${esc(first.storeId)}" data-date="${esc(first.date)}"`)}</div>` : ""}</article>`;
           })
           .join("")}</div>`
       : empty(
@@ -1227,7 +1227,7 @@ function openOnboard(step) {
   });
 }
 function enforceConsent() {
-  if (data.user?.needsConsent) openOnboard("consent");
+  if (data.user?.needsConsent && !["terms", "privacy"].includes(pagePart())) openOnboard("consent");
   else if (document.querySelector('[data-onb="consent"]')) closeOnboard();
 }
 async function continueBuyer() {
@@ -1410,7 +1410,7 @@ async function handleClick(el) {
       const couponInput = document.querySelector(
         "form[data-shop-form=quote] input",
       );
-      if (couponInput?.value.trim() !== quote.coupon) {
+      if ((couponInput?.value.trim() || "") !== quote.coupon) {
         save(cartKey() + ":quote", null);
         render();
         toast("변경한 쿠폰을 적용하려면 결제 금액을 다시 확인해 주세요.");

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { fixture } from "./fixture.mjs";
+import { verifyMallOrder } from "./mall-order-browser.mjs";
 
 const executablePath = [
   process.env.CHROME_PATH,
@@ -264,6 +265,24 @@ try {
   await touch.getByRole("dialog").getByRole("link",{name:"마이페이지"}).waitFor();
   await touch.getByRole("dialog").getByRole("button",{name:"로그아웃"}).waitFor();
   await touch.close();
+  const newBuyer = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await newBuyer.goto(f.base + "/?store=unjeong#login");
+  await newBuyer.locator('[data-shop="social-login"][data-provider="kakao"]').click();
+  await newBuyer.locator('[data-shop="social-demo"]').click();
+  const consent = newBuyer.locator('[data-onb-form="consent"]');
+  for (const [route, title] of [["terms","이용약관"], ["privacy","개인정보처리방침"]]) {
+    const row = consent.locator("details").filter({has: newBuyer.locator(`input[name="${route}"]`)});
+    await row.locator("summary em").click();
+    const [documentPage] = await Promise.all([
+      newBuyer.waitForEvent("popup"), row.getByRole("link", {name:"전문 보기"}).click(),
+    ]);
+    await documentPage.getByRole("heading", {name:title, exact:true, level:1}).waitFor();
+    assert.equal(await documentPage.locator("[data-onb]").count(), 0);
+    await documentPage.close();
+  }
+  assert(await consent.isVisible());
+  assert(await consent.getByRole("button", {name:"동의하고 시작하기"}).isDisabled());
+  await newBuyer.close();
   await page.goto(f.base + "/?store=unjeong&source=storeqr&invite=UNJEONG");
   await page.locator(".hero-photo img").waitFor();
   await page.evaluate(() => document.fonts.ready);
@@ -367,7 +386,8 @@ try {
     .waitFor();
   await page.locator('.brio-floornav a[href="#floor/studio"]').click();
   await page.locator(".brio-list a").first().click();
-  await page.locator("video").waitFor();
+  await page.locator(".lb-watch").click();
+  await page.getByRole("dialog", {name:"로그인하고 라이브 보기"}).waitFor();
   await page.goto(f.base + "/#login");
   await page.locator(".login-benefit-slide").first().waitFor();
   assert.equal(await page.locator(".login-benefit-slide").count(), 3);
@@ -426,15 +446,14 @@ try {
   await page.locator("dialog img").evaluate((img) => img.decode());
   await page.locator("[data-close-dialog]").click();
   await page.goto(f.base + "/#live/citrus");
-  await page.locator("video").waitFor();
-  await page.locator("video").evaluate((v) => v.play());
+  await page.locator(".lb-watch").click();
+  const liveVideo = page.locator(".watch video");
+  await liveVideo.waitFor();
+  await liveVideo.evaluate(v => v.play());
   await page.waitForFunction(
-    () => document.querySelector("video")?.currentTime > 0,
+    () => document.querySelector(".watch video")?.currentTime > 0,
   );
   // 라이브 채팅을 보내면 목록에 내 채팅으로 표시된다.
-  const chatTab = page.locator('[data-live-tab="chat"]');
-  if (await chatTab.isVisible()) await chatTab.click();
-  await page.locator(".chat-line").first().waitFor();
   await page.getByLabel("채팅 입력").fill("브라우저 테스트 채팅");
   await page.getByLabel("채팅 입력").press("Enter");
   await page
@@ -461,7 +480,8 @@ try {
     }),
   );
   await page.goto(f.base + "/#live/today");
-  await page.locator(`video[data-loaded-source="${playbackUrl}"]`).waitFor();
+  await page.locator(".lb-watch").click();
+  await page.locator(`.watch video[data-loaded-source="${playbackUrl}"]`).waitFor();
   await studio.act("broadcastState", { broadcastId: "today", state: "ended" });
   await page.goto(f.base + "/#live/citrus");
   // 찜하기는 찜한 상품 페이지에 모인다.
@@ -527,7 +547,8 @@ try {
         "talk",
         "malls",
         "settings",
-        ...(role === "admin" ? ["broadcasts", "site"] : []),
+        "promos",
+        ...(role === "admin" ? ["broadcasts", "leads", "site"] : []),
       ]) {
         await p.goto(f.base + "/#ops/" + route);
         await p.waitForFunction(
@@ -546,6 +567,14 @@ try {
         );
       }
     }
+    await p.goto(f.base + "/#ops/promos");
+    await p.locator('[data-do="coupon"][data-kind="discount"]').click();
+    const couponForm = p.locator('form[data-form="coupon"]');
+    const code = role.toUpperCase() + "-BROWSER";
+    await couponForm.getByLabel("쿠폰 코드").fill(code);
+    if (role === "owner") await couponForm.getByLabel("할인액").fill("500");
+    await couponForm.getByRole("button", {name:"쿠폰 발급"}).click();
+    await p.getByText(code, {exact:true}).waitFor();
     if (role === "owner") {
       await p.goto(f.base + "/#ops/malls");
       const shortcut = p.getByRole("link", { name: "내 콘브리오몰 바로가기" });
@@ -569,6 +598,12 @@ try {
       });
       await shopper.goto(f.base + "/?mall=unjeong");
       await shopper.getByText("링크 없이 들어오면 정가로 보여요.",{exact:true}).waitFor();
+      const liveButton = shopper.locator(".ld-fab");
+      await liveButton.waitFor();
+      const liveBounds = await liveButton.boundingBox();
+      const navBounds = await shopper.locator(".bottom-nav").boundingBox();
+      const lastTab = await shopper.locator(".bottom-nav a").last().boundingBox();
+      assert(liveBounds.y >= navBounds.y && lastTab.x + lastTab.width <= liveBounds.x);
       await shopper.locator(".mall-hero-main img").evaluate((img) => img.decode());
       assert.equal(await shopper.locator('[data-shop="stores"],a[href="#stores"]').count(),0);
       const directory = await browser.newPage({viewport:{width:390,height:850}});
@@ -586,7 +621,8 @@ try {
       await shopper.getByRole("button", { name: "할인가 적용" }).click();
       await shopper.getByText("할인가 적용 중",{exact:true}).waitFor();
       await shopper.locator('.mall-hero a[href="#live/citrus"]').click();
-      await shopper.locator("video").waitFor();
+      await shopper.locator(".lb-watch").click();
+      await shopper.getByRole("dialog", {name:"로그인하고 라이브 보기"}).waitFor();
       await shopper.goto(f.base+"/?mall=unjeong&source=kakao#login/register");
       const signup=shopper.locator('form[data-shop-form="signup"]');
       await signup.locator("[name=name]").fill("산내 이웃");
@@ -601,6 +637,11 @@ try {
       await profile.getByLabel("주소").fill("파주 산내마을로");
       await profile.getByRole("button",{name:"저장"}).click();
       await shopper.locator(".mall-hero").waitFor();
+      await p.goto(f.base + "/#ops/promos");
+      await p.locator(`[data-do=inviteLink][data-id="${code}"]`).click();
+      assert.match(await p.locator("textarea[name=shareText]").inputValue(), /몰 할인가가 자동 적용/);
+      await p.keyboard.press("Escape");
+      await verifyMallOrder(f.base, browser, shopper, p);
       await p.goto(f.base+"/#ops/talk");
       await p.getByRole("button",{name:"충전 요청",exact:true}).click();
       await p.getByText("승인 대기",{exact:true}).waitFor();
@@ -685,6 +726,19 @@ try {
     await p.locator(".op-sidefoot").getByRole("link", { name: "메인으로", exact: true }).click();
     await p.getByRole("navigation", { name: "건물 층별 안내" }).waitFor();
     assert.equal(p.url(), f.base + "/");
+    await p.setViewportSize({width:1440,height:900});
+    await p.goto(f.base + "/#ops/home");
+    const logout = p.locator("[data-do=logout]");
+    await p.route("**/api/action", route => route.fulfill({
+      status:503, contentType:"application/json", body:JSON.stringify({error:"시연 통신 실패"}),
+    }), {times:1});
+    await logout.click();
+    await p.getByText("로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.", {exact:true}).first().waitFor();
+    assert.equal((await (await p.request.get(f.base+"/api/state")).json()).user.role,role);
+    assert.match(p.url(), /#ops\/home$/);
+    await logout.click();
+    await p.waitForURL("**/#home");
+    assert.equal((await (await p.request.get(f.base+"/api/state")).json()).user,null);
     await ctx.close();
   }
   assert.deepEqual(errors, []);

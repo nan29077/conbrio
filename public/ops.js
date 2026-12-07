@@ -863,7 +863,7 @@ export async function renderOps(root, data, helpers) {
     const q = view.querySelector('[name="orderSearch"]').value.trim(),
       s = view.querySelector('[name="orderState"]').value;
     const csvLink = view.querySelector("#op-orders-csv");
-    if (csvLink) csvLink.href = "/api/orders.csv?" + new URLSearchParams(s ? { status: s } : {});
+    if (csvLink) csvLink.href = "/api/orders.csv?" + new URLSearchParams({ q, status: s });
     view.querySelector("#op-orders").innerHTML = orderTable(
       orders
         .filter(
@@ -1524,8 +1524,8 @@ export async function renderOps(root, data, helpers) {
     helpers.post("/api/action", { ...body, action });
   async function finish(action, body, message) {
     await post(action, body);
-    dlg.close();
     await helpers.refresh();
+    if (dlg.open) dlg.close();
     helpers.toast(message);
   }
   function memberDetail(id) {
@@ -1604,7 +1604,7 @@ export async function renderOps(root, data, helpers) {
     const hasPaid = list.some((x) => x.status === "paid");
     const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
     const eligibleMissed =
-      o.date <= today && list.some((x) => ["paid", "ready"].includes(x.status));
+      o.date < today && list.some((x) => ["paid", "ready"].includes(x.status));
     const totals = netAmount(o);
     const itemRows = o.items.map((i) => [
       text(i.name),
@@ -2085,7 +2085,7 @@ export async function renderOps(root, data, helpers) {
                     "amount",
                     c?.amount || 1000,
                     "number",
-                    'required min="1" step="100" max="' + (admin ? 1000000 : 5000) + '"',
+                    'required min="1" step="1" max="' + (admin ? 1000000 : 5000) + '"',
                   ),
                 )) +
             (admin
@@ -2130,11 +2130,10 @@ export async function renderOps(root, data, helpers) {
       ? storeName(sid) +
         " 공동구매 할인가 링크입니다.\n이 링크로 들어오면 회원 공구가로 장보고 " +
         storeName(sid) +
-        "에서 찾아가실 수 있어요. 결제 때 쿠폰 " +
-        c.code +
-        "을 넣으면 " +
-        won(c.amount) +
-        " 더 할인됩니다(회원당 1회).\n" +
+        "에서 찾아가실 수 있어요. " +
+        (published
+          ? "몰 할인가가 자동 적용됩니다."
+          : `결제 때 쿠폰 ${c.code}을 입력하면 최대 ${won(c.amount)} 더 할인됩니다(회원당 1회).`) + "\n" +
         href
       : storeName(sid) +
         (published ? " 콘브리오몰에 초대합니다.\n할인 접속 링크로 열어 장보고 " : " 회원 전용 공동구매에 초대합니다.\n아래 링크로 가입하면 회원 공구가로 장보고 ") +
@@ -2683,11 +2682,14 @@ export async function renderOps(root, data, helpers) {
         trigger.disabled = true;
         try {
           await post("logout");
-        } finally {
-          location.hash = "#home";
-          await helpers.refresh();
-          helpers.toast("로그아웃했습니다.");
+        } catch {
+          trigger.disabled = false;
+          error(trigger, "로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.");
+          return;
         }
+        location.hash = "#home";
+        await helpers.refresh();
+        helpers.toast("로그아웃했습니다.");
         return;
       }
       if (action === "navigate") {

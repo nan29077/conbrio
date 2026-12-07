@@ -250,6 +250,9 @@ body.live-dock-on #app .float-actions .live-shortcut {
 }
 
 @media (max-width: 830px) {
+  body:has(.mall-navigation) .live-dock {
+    --ld-right: calc(8px + env(safe-area-inset-right));
+  }
   .live-dock {
     --ld-right: calc(20px + env(safe-area-inset-right));
   }

@@ -92,6 +92,7 @@ function place() {
   const navVisible = nav && nav.getBoundingClientRect().height > 0 && getComputedStyle(nav).display !== "none";
   let bottom = 24;
   if (contact && contact.getBoundingClientRect().height) bottom = window.innerHeight - contact.getBoundingClientRect().top + 8;
+  else if (navVisible && nav.closest(".mall-navigation")) bottom = window.innerHeight - nav.querySelector("a").getBoundingClientRect().bottom;
   else if (navVisible) bottom = window.innerHeight - nav.getBoundingClientRect().top + 13;
   host.style.setProperty("--ld-bottom", Math.round(bottom) + "px");
   const contactRight = contact?.getBoundingClientRect();
