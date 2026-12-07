@@ -349,3 +349,11 @@ body.live-dock-on #app .float-actions .live-shortcut {
   aspect-ratio: auto;
   max-height: none;
 }
+.watch-gate-more {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -1,4 +1,4 @@
-import { memberPrice, socialMember, watchView } from "./access.ts";
+import { memberPrice, watchView } from "./access.ts";
 import { onboardView } from "./onboard.ts";
 import { rows, one, run, demo, type Row, now, day, productKinds } from "./db.ts";
 import { talkOverview } from "./store-talk.ts";
@@ -464,7 +464,7 @@ export function state(
                   b.storeIds.includes(ops ? user!.storeId : sid) &&
                   b.state !== "rehearsal",
               )
-              .map((b) => watchView(b, socialMember(user))),
+              .map((b) => watchView(b, !!user)),
     orders: user ? orderList("o.userId=?", user.id) : [],
     refunds,
     tickets: user ? rows("SELECT * FROM tickets WHERE userId=?", user.id) : [],

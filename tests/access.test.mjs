@@ -127,7 +127,7 @@ test("방송 전 회차 삭제", async (t) => {
   await owner.act("broadcastDelete", { broadcastId: "archive" }, 403);
 });
 
-test("라이브: 일반 회원도 라이브 특가, 영상은 간편로그인 회원만", async (t) => {
+test("라이브: 로그인 회원은 일반 로그인·회원가입·간편로그인 모두 라이브 특가와 영상, 비로그인은 잠금", async (t) => {
   const f = await fixture();
   t.after(f.close);
   const c = browser(f.base);
@@ -140,14 +140,16 @@ test("라이브: 일반 회원도 라이브 특가, 영상은 간편로그인 �
   assert.equal("video" in live || "playbackUrl" in live || "vodUrl" in live, false);
   const pid = live.productIds[0];
   assert.equal(s.products.find((p) => p.id === pid).priceType, "regular");
-  // 아이디로 로그인한 일반 회원: 라이브 특가는 받지만 영상은 아직 못 본다
+  // 아이디로 로그인한 일반 회원도 라이브 특가와 영상을 모두 받는다
   await c.act("login", { role: "customer" });
   s = await c.state();
   assert.equal(s.products.find((p) => p.id === pid).priceType, "live");
-  assert.equal(s.broadcasts.find((b) => b.id === live.id).watch, false);
-  // 간편로그인(시연)을 연결하면 영상 주소가 열린다
-  await c.act("socialDemo", { provider: "kakao" });
-  s = await c.state();
+  // 회원가입한 회원도 영상이 열린다
+  const joined = browser(f.base);
+  await joined.visit("/?store=unjeong&source=storeqr");
+  await joined.act("signup", { username: "livejoin", password: "password123", name: "라이브 이웃", storeId: "unjeong" });
+  const js = await joined.state();
+  assert.equal(js.broadcasts.find((b) => b.id === live.id).watch, true);
   const opened = s.broadcasts.find((b) => b.id === live.id);
   assert.equal(opened.watch, true);
   assert.ok(opened.video || opened.playbackUrl);

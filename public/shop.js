@@ -1450,6 +1450,9 @@ async function handleClick(el) {
     }
     case "login-needed":
       return askLogin();
+    case "register-needed":
+      afterLogin = route || "home";
+      return go("login/register");
     case "login": {
       const guest = cart(),
         sid = data.storeId;

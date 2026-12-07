@@ -3,7 +3,7 @@
 // 콘브리오 디자인과 말로 옮겼다.
 // #live/<id>        → 대문
 // #live/<id>/watch  → 송출 화면(live-watch.js). 영상 자격이 없으면(b.watch === false) 대문 위에 간편로그인 시트를 연다.
-// 간편로그인 시트에는 '아이디 로그인'을 두지 않는다: 영상은 카카오·네이버 간편로그인 회원만 볼 수 있기 때문이다.
+// 로그인 시트: 카카오·네이버 간편로그인을 먼저 두고, '또는' 아래에 회원가입·일반 로그인을 둔다(로그인 회원이면 누구나 시청).
 
 const svg = (d, size = 20) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -100,14 +100,16 @@ export function lobbyMarkup(c) {
   const login = `<div class="lb-sheet lb-login" data-lobby-sheet="login"${sheet && !canWatch ? "" : " hidden"}><a class="lb-sheet-dim" href="${liveHref(b)}" aria-label="닫기"></a><div class="lb-sheet-box" role="dialog" aria-modal="true" aria-labelledby="lb-login-title">
     <a class="lb-x" href="${liveHref(b)}" aria-label="닫기">×</a>
     <span class="lb-badge"><img src="/media/mark.svg" alt="" width="40" height="40"><i>${svg(ico.lock, 13)}</i></span>
-    <h2 id="lb-login-title">간편로그인하고 라이브 보기</h2>
+    <h2 id="lb-login-title">로그인하고 라이브 보기</h2>
     <p>카카오·네이버 계정이면 3초면 끝나요.<br>로그인하면 라이브 특가와 채팅도 바로 이용할 수 있어요.</p>
     <span class="lb-store">${svg(ico.store, 14)} ${esc(shop.name || "콘브리오")} 픽업</span>
     <div class="lb-social">
       <button type="button" class="social-login kakao" data-shop="social-login" data-provider="kakao"><b aria-hidden="true">●</b> 카카오로 3초 만에 시작하기</button>
       <button type="button" class="social-login naver" data-shop="social-login" data-provider="naver"><b aria-hidden="true">N</b> 네이버로 3초 만에 시작하기</button>
     </div>
-    <small class="lb-note">${data.user ? "아이디로 로그인한 상태예요. 라이브 영상은 카카오·네이버 간편로그인 회원만 볼 수 있어서, 간편로그인으로 한 번 더 이어 주세요." : "라이브 영상은 카카오·네이버 간편로그인 회원만 볼 수 있어요. 아이디로 가입했더라도 간편로그인으로 계속하면 바로 볼 수 있어요."}</small>
+    <div class="lb-or"><span>또는</span></div>
+    <div class="lb-plain"><button type="button" data-shop="register-needed">회원가입</button><button type="button" data-shop="login-needed">일반 로그인</button></div>
+    <small class="lb-note">콘브리오 회원이면 누구나 라이브를 볼 수 있어요. 로그인하면 보던 방송으로 바로 돌아와요.</small>
   </div></div>`;
 
   return `<div class="lobby" data-lobby="${esc(b.id)}">
@@ -128,7 +130,7 @@ export function lobbyMarkup(c) {
       <div class="lb-cta">
         <strong>${esc(b.title)}</strong>
         <a class="lb-watch" href="${liveHref(b, true)}">${canWatch ? svg(ico.play, 18) : svg(ico.lock, 17)}<span>${watchLabel}</span></a>
-        ${canWatch ? "" : '<small>카카오·네이버 간편로그인 후 바로 볼 수 있어요</small>'}
+        ${canWatch ? "" : '<small>로그인하면 바로 볼 수 있어요 · 카카오·네이버 3초 간편로그인</small>'}
       </div>
     </section>
     ${strip}
