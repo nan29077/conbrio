@@ -704,10 +704,8 @@ try {
         })));
         const position = await walker.evaluate(el => el.getBoundingClientRect().x);
         await p.waitForFunction(x => Math.abs(document.querySelector(".brio-walk").getBoundingClientRect().x-x) > 1, position);
-        const pause = p.getByRole("checkbox", {name:"인물 움직임 멈춤"});
-        await pause.check();
-        assert.deepEqual(await walker.evaluate(el => [getComputedStyle(el).animationPlayState, getComputedStyle(el,"::after").animationPlayState]), ["paused","paused"]);
-        await pause.uncheck();
+        // 메인화면의 인물 멈춤 체크박스는 숨긴다(사용자 요청). 움직임 줄이기 설정에서는 멈춘다.
+        assert.equal(await p.locator(".brio-motion-control").count(), 0);
         await p.emulateMedia({reducedMotion:"reduce"});
         assert.equal(await p.locator(".brio-art").evaluate(el => el.getAnimations({subtree:true}).length), 0);
         await p.emulateMedia({reducedMotion:"no-preference"});
