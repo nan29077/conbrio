@@ -1,0 +1,249 @@
+.shop.brio-floor {
+  --floor-corner: 16px;
+  --floor-line: color-mix(in srgb, var(--brio-rule) 76%, transparent);
+  --floor-shadow: 0 18px 55px -38px color-mix(in srgb, var(--brio-forest) 60%, #111);
+  --gb-forest: var(--brio-forest);
+  --gb-olive: var(--brio-text);
+  --gb-card: var(--brio-surface);
+  --gb-rule: var(--brio-rule);
+  background: linear-gradient(165deg, var(--brio-tint), var(--brio-cream) min(48vh, 480px));
+  min-height: 100svh;
+}
+
+[data-building-style="classic"] .brio-floor,
+[data-building-style="timber"] .brio-floor,
+[data-building-style="limestone"] .brio-floor,
+[data-building-style="seongsu"] .brio-floor { --floor-corner: 6px; }
+[data-building-style="brick"] .brio-floor,
+[data-building-style="terracotta"] .brio-floor { --floor-corner: 3px 3px 14px 14px; }
+[data-building-style="garden"] .brio-floor,
+[data-building-style="glasshouse"] .brio-floor { --floor-corner: 32px 32px 12px 12px; }
+[data-building-style="clay"] .brio-floor,
+[data-building-style="storybook"] .brio-floor { --floor-corner: 24px; }
+[data-building-style="evening"] .brio-floor,
+[data-building-style="yeonnam"] .brio-floor { --floor-corner: 12px; }
+[data-building-style="hannam"] .brio-floor { --floor-corner: 24px 6px; }
+
+.brio-floor .brio-mast {
+  width: 100%;
+  max-width: none;
+  padding-inline: max(16px, calc((100vw - 1240px) / 2 + 26px));
+  background: color-mix(in srgb, var(--brio-surface) 85%, var(--brio-tint));
+  border-color: var(--floor-line);
+}
+.brio-floor .brio-bag {
+  padding: 9px 13px;
+  border: 1px solid var(--floor-line);
+  border-radius: 999px;
+  background: var(--brio-surface);
+  white-space: nowrap;
+}
+.brio-floor .brio-floor-inner {
+  padding: clamp(20px, 5vw, 62px) clamp(16px, 4.2vw, 52px) 90px;
+}
+.brio-floor .brio-opening {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  gap: clamp(18px, 4vw, 56px);
+  align-items: center;
+  margin: 0 0 clamp(28px, 6vw, 72px);
+}
+.brio-floor .brio-heading > span {
+  display: inline-block;
+  padding-bottom: 7px;
+  border-bottom: 1px solid currentColor;
+  color: var(--brio-forest);
+  font-size: 13px;
+  letter-spacing: .035em;
+}
+.brio-floor .brio-heading h1 {
+  margin: 13px 0 12px;
+  font-size: clamp(36px, 4.6vw, 63px);
+  text-wrap: balance;
+}
+.brio-floor .brio-heading p {
+  max-width: 37ch;
+  font-size: clamp(14px, 1.3vw, 17px);
+  text-wrap: pretty;
+}
+.brio-floor .brio-window {
+  position: relative;
+  display: block;
+  aspect-ratio: 2.52;
+  overflow: hidden;
+  border: 1px solid var(--floor-line);
+  border-radius: var(--floor-corner);
+  background: var(--brio-tint);
+  box-shadow: var(--floor-shadow);
+}
+.brio-floor .brio-window picture,
+.brio-floor .brio-floor-sidephoto picture { display: block; height: 100%; }
+.brio-floor .brio-window img,
+.brio-floor .brio-floor-sidephoto img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.brio-floor .brio-actions { margin: 20px 0 0; }
+.brio-floor :is(.brio-actions a, .brio-actions button, .brio-live-feature button, .brio-pickup-desk a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 13px;
+  border: 1px solid var(--floor-line);
+  border-radius: 999px;
+  background: var(--brio-surface);
+  color: var(--brio-forest);
+  font: 700 13px/1.35 var(--app-font), sans-serif;
+}
+.brio-floor .brio-actions span { margin: 0; }
+.brio-floor :is(.brio-heading .brio-actions > :first-child, .brio-live-feature button) {
+  border-color: transparent;
+  color: var(--brio-surface);
+  background: var(--brio-forest);
+}
+.brio-floor .brio-floor-content { scroll-margin-top: 16px; }
+.brio-floor .brio-floor-content:focus { outline: none; }
+.brio-floor :is(.brio-floor-guide,.brio-floor-faq) { margin-block: clamp(28px, 5vw, 64px); }
+.brio-floor :is(.brio-floor-guide,.brio-floor-faq,.brio-pickup-desk,.brio-live-feature) h2 {
+  margin: 0 0 12px;
+  font: 700 clamp(23px, 2.7vw, 35px)/1.28 var(--brio-serif);
+  letter-spacing: -.04em;
+}
+.brio-floor .brio-stories {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+}
+.brio-floor .brio-stories :is(li,article) {
+  padding: 16px clamp(12px, 2vw, 22px);
+  border: 1px solid var(--floor-line);
+  border-radius: var(--floor-corner);
+  color: var(--brio-forest);
+  background: var(--brio-surface);
+}
+.brio-floor .brio-stories h3 { margin: 0 0 7px; font-size: clamp(16px, 1.7vw, 21px); }
+.brio-floor .brio-stories p { font-size: 14px; text-wrap: pretty; }
+.brio-floor .brio-steps { list-style: none; counter-reset: floor-steps; }
+.brio-floor .brio-steps li { counter-increment: floor-steps; }
+.brio-floor .brio-steps li::before {
+  content: counter(floor-steps, decimal-leading-zero);
+  display: block;
+  margin-bottom: 6px;
+  color: var(--brio-forest);
+  font: 700 13px/1.4 system-ui,sans-serif;
+}
+.brio-floor .brio-floor-editorial {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: clamp(18px, 4vw, 52px);
+  align-items: center;
+  margin-block: clamp(28px, 6vw, 62px);
+  padding: clamp(16px, 3vw, 34px);
+  border-radius: var(--floor-corner);
+  background: color-mix(in srgb, var(--brio-tint) 70%, var(--brio-cream));
+}
+.brio-floor .brio-floor-editorial .brio-floor-guide { margin: 0; }
+.brio-floor .brio-floor-editorial .brio-stories { grid-template-columns: 1fr; }
+.brio-floor .brio-floor-sidephoto {
+  overflow: hidden;
+  aspect-ratio: 1.45;
+  border-radius: var(--floor-corner);
+  background: var(--brio-tint);
+}
+.brio-floor .brio-floor-faq {
+  padding: clamp(16px, 3vw, 32px);
+  border: 1px solid var(--floor-line);
+  border-radius: var(--floor-corner);
+  background: var(--brio-surface);
+}
+.brio-floor .brio-floor-faq details { padding-block: 13px; border-top: 1px solid var(--floor-line); }
+.brio-floor .brio-floor-faq summary { cursor: pointer; font-weight: 700; }
+.brio-floor .brio-floor-faq p { margin: 8px 0 0; color: var(--brio-text); line-height: 1.7; }
+.brio-floor .brio-floornav { padding-top: 14px; }
+.brio-floor .brio-floornav a { border-radius: 999px; }
+.brio-floor .brio-floornav a[aria-current] { color: var(--brio-surface); }
+
+.brio-floor .brio-live-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  overflow: hidden;
+  border: 1px solid var(--floor-line);
+  border-radius: var(--floor-corner);
+  background: var(--brio-surface);
+  margin-bottom: 16px;
+}
+.brio-floor .brio-live-feature > img { width: 100%; height: 100%; min-height: 180px; object-fit: cover; }
+.brio-floor .brio-live-feature > div { padding: clamp(16px, 3vw, 34px); align-self: center; }
+.brio-floor .brio-live-feature p { margin: 0 0 12px; color: var(--brio-text); }
+.brio-floor .brio-live-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.brio-floor .brio-live-actions a { font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.brio-floor .brio-live-status { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; }
+.brio-floor .brio-live-status.on::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #b93c30; }
+.brio-floor .brio-list { border-color: var(--floor-line); }
+.brio-floor .brio-list a { gap: 12px; justify-content: start; padding-inline: 0; }
+.brio-floor .brio-list a img { flex: none; width: 76px; height: 54px; border-radius: 7px; object-fit: cover; }
+.brio-floor .brio-list a > span { margin-left: auto; }
+.brio-floor .brio-list a:focus-visible,
+.brio-floor .brio-list a:hover { background: var(--brio-surface); }
+.brio-floor .brio-calendar,
+.brio-floor .brio-access,
+.brio-floor .brio-pickup-desk {
+  border: 1px solid var(--floor-line);
+  border-radius: var(--floor-corner);
+  background: var(--brio-surface);
+}
+.brio-floor .brio-calendar input { background: var(--brio-cream); max-width: 100%; }
+.brio-floor .product.gb-card { border-radius: var(--floor-corner); }
+.brio-floor .brio-pickup-desk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: clamp(16px, 3vw, 32px);
+}
+.brio-floor .brio-pickup-desk dl { display: grid; gap: 6px; margin: 0; color: var(--brio-text); }
+.brio-floor .brio-pickup-desk dl div { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.brio-floor .brio-pickup-desk dt { font-weight: 700; }
+.brio-floor .brio-pickup-desk dd { margin: 0; }
+
+@media (max-width: 720px) {
+  .brio-floor .brio-opening {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .brio-floor .brio-floor-inner { padding-inline: 14px; }
+  .shop.brio-floor .brio-kinds { margin-inline: 0; padding-inline: 0; }
+  .brio-floor .gb-toolbar { padding-right: 58px; }
+  .brio-floor .brio-heading h1 { font-size: clamp(31px, 8vw, 46px); }
+  .brio-floor .brio-heading p { max-width: none; }
+  .brio-floor .brio-heading .brio-actions { margin-top: 14px; }
+  .brio-floor .brio-window { aspect-ratio: 2.25; }
+  .brio-floor .brio-floor-editorial { grid-template-columns: 1fr; gap: 16px; }
+  .brio-floor .brio-floor-sidephoto { aspect-ratio: 2.1; }
+  .brio-floor .brio-stories { grid-template-columns: 1fr; }
+  .brio-floor .brio-floor-faq details:last-child { padding-bottom: 0; }
+  .brio-floor .brio-live-feature { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); }
+  .brio-floor .brio-live-feature > img { min-height: 100%; }
+  .brio-floor .brio-live-feature h2 { font-size: 20px; }
+  .brio-floor .brio-live-feature p { font-size: 12px; }
+  .brio-floor .brio-live-feature > div { padding: 12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brio-floor .brio-heading > * {
+    animation: floor-rise .55s cubic-bezier(.2,.75,.35,1) both;
+  }
+  .brio-floor .brio-heading h1 { animation-delay: 65ms; }
+  .brio-floor .brio-heading p { animation-delay: 125ms; }
+  .brio-floor .brio-heading .brio-actions { animation-delay: 185ms; }
+  .brio-floor .brio-window { animation: floor-window .85s cubic-bezier(.22,.66,.21,1) both; }
+  .brio-floor .brio-window img { animation: floor-settle 1.1s cubic-bezier(.22,.66,.21,1) both; }
+  .brio-floor .floor-revealed:not(:focus-within) {
+    animation: floor-rise .54s cubic-bezier(.22,.66,.21,1) var(--floor-delay,0ms) both;
+  }
+  .brio-floor :is(.brio-heading .brio-actions > *, .brio-live-feature button, .brio-bag) { transition: transform .18s ease,box-shadow .18s ease; }
+  .brio-floor :is(.brio-heading .brio-actions > *, .brio-live-feature button, .brio-bag):is(:hover,:focus-visible) { transform: translateY(-2px); box-shadow: var(--floor-shadow); }
+}
+@keyframes floor-rise { from { opacity: 0; translate: 0 15px; } }
+@keyframes floor-window { from { opacity: .2; clip-path: inset(0 0 14% 0); } to { clip-path: inset(0); } }
+@keyframes floor-settle { from { scale: 1.065; } }

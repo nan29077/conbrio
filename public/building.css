@@ -362,11 +362,7 @@ html[data-building-style="yeonnam"] {--brio-forest:#24464d;--brio-cream:#e8efee;
 .ops {--ink:var(--brio-text);--ivory:var(--brio-cream);--green:var(--brio-forest);--line:var(--brio-rule)}
 .ops .op-card,.ops .op-top {background:var(--brio-surface)}
 .ops .op-side {background:var(--brio-forest)}
-.brio-context {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;border-block:1px solid var(--brio-rule);background:var(--brio-surface);color:var(--brio-forest);padding-right:12px;font-size:14px;font-weight:650}
-.brio-context img {display:block;width:100px;height:40px;object-fit:cover}
 .watch {--w-panel:var(--brio-surface);--w-ink:var(--brio-text);--w-line:var(--brio-rule);--w-green:var(--brio-forest);--w-bg:color-mix(in srgb,var(--brio-forest) 36%,#0a0c0a)}
-.brio-context picture {flex-shrink:0}
-.brio-context span {margin-right:auto}
 .account-view .account-shell {border-color:var(--brio-rule);background:var(--brio-surface)}
 .account-view .account-card h1 {font-family:var(--brio-serif);color:var(--brio-forest)}
 .account-view #login-title {scroll-margin-top:88px}

@@ -68,9 +68,11 @@ function productBody(items) {
 
 function card(b, c, playNow, kind) {
   const { esc } = c;
-  const big = playNow && !c.data.gate && c.data.broadcasts.some((x) => x.id === b.id);
+  const inListing = !c.data.gate && c.data.broadcasts.some((x) => x.id === b.id);
+  const big = playNow && inListing;
   const items = playNow ? products(b, c) : "";
-  const more = big ? `<a class="bl-more" href="#live/${encodeURIComponent(b.id)}/watch" aria-label="크게 보고 채팅하기" title="크게 보고 채팅하기">${svg(ico.expand, 15)}</a>` : "";
+  const more = big ? `<a class="bl-more" href="#live/${encodeURIComponent(b.id)}/watch" aria-label="크게 보고 채팅하기" title="크게 보고 채팅하기">${svg(ico.expand, 15)}</a>`
+    : inListing && !["live", "vod"].includes(b.state) ? `<a class="bl-more" href="#live/${encodeURIComponent(b.id)}" aria-label="방송 안내 보기" title="방송 안내 보기">${svg(ico.expand, 15)}</a>` : "";
   return `<section class="bl-card bl-${kind}" aria-label="본사 방송" data-bl-card="${esc(b.id)}">
     ${screen(b, c, playNow)}
     ${kind === "panel" ? `<button type="button" class="bl-x bl-panel-close" data-bl="close" aria-label="미니 플레이어 닫기">${svg(ico.close, 16)}</button>` : ""}
@@ -94,24 +96,31 @@ function loginSheet(b, c) {
 
 /** 메인화면을 그린 뒤 호출한다. c = { data, esc, money, imageUrl, timeLabel, streamMarkup, mountStream } */
 export function mountBrioLive(root, c) {
-  const house = root.querySelector(".brio-house");
+  // 서브 페이지(.bl-dock)는 층 화면처럼 오른쪽 아래 버튼과 미니 플레이어만 쓴다. 버튼·플레이어는 문의하기 버튼 묶음 안에 둔다.
+  const house = root.querySelector(".brio-house, .brio-floor, .bl-dock");
   let b = c.broadcast;
   if (!house) return;
-  const header = house.querySelector(".brio-mast");
-  const account = header.querySelector(".brio-head-account");
+  const dock = house.classList.contains("bl-dock");
+  const floor = dock || house.classList.contains("brio-floor");
+  const mount = dock ? house.querySelector(".float-actions") : floor ? house : house.querySelector(".brio-mast");
+  const account = floor ? mount : mount.querySelector(".brio-head-account");
+  const buttonClass = floor ? "bl-fab bl-floor-fab" : "bl-fab";
   if (!b) {
-    account.insertAdjacentHTML("afterbegin", `<a class="bl-fab" href="#floor/studio" aria-label="라이브 방송 안내" title="라이브 방송 안내">${svg(ico.signal, 18)}</a>`);
+    if (!floor || !house.classList.contains("room-studio")) {
+      account.insertAdjacentHTML("afterbegin", `<a class="${buttonClass}" href="#floor/studio" aria-label="라이브 방송 안내">${svg(ico.signal, 18)}</a>`);
+    }
     return;
   }
   const intro = house.querySelector(".brio-intro");
   if (intro) intro.insertAdjacentHTML("afterbegin", card(b, c, false, "pc"));
-  account.insertAdjacentHTML("afterbegin", `<button type="button" class="bl-fab" data-bl="toggle" aria-label="${openLabel(b)}" aria-controls="brio-mini-player" aria-expanded="false" title="${openLabel(b)}">${svg(ico.signal, 18)}</button>`);
-  header.insertAdjacentHTML("beforeend", '<div class="bl-pop" id="brio-mini-player" data-bl-pop hidden></div>');
+  account.insertAdjacentHTML("afterbegin", `<button type="button" class="${buttonClass}${floor && b.state === "live" ? " is-live" : ""}" data-bl="toggle" aria-label="${openLabel(b)}" aria-controls="brio-mini-player" aria-expanded="false" title="${openLabel(b)}">${svg(ico.signal, 18)}</button>`);
+  mount.insertAdjacentHTML("beforeend", `<div class="bl-pop${floor ? " bl-floor-pop" : ""}" id="brio-mini-player" data-bl-pop hidden></div>`);
   house.insertAdjacentHTML("beforeend", loginSheet(b, c));
   let pc = house.querySelector(".bl-pc");
   const pop = house.querySelector("[data-bl-pop]");
   const fab = house.querySelector(".bl-fab");
   const sheet = house.querySelector("[data-bl-sheet]");
+  const canPlay = () => b.watch && ["live", "vod"].includes(b.state);
   let frameTimer;
   function refreshFrames(scope) {
     clearInterval(frameTimer);
@@ -151,8 +160,8 @@ export function mountBrioLive(root, c) {
     nextFrame();
     frameTimer = setInterval(nextFrame, 15000);
   }
-  function start(scope) {
-    if (!b.watch || !["live", "vod"].includes(b.state)) return;
+  function start(scope, focus = true) {
+    if (!canPlay()) return;
     clearInterval(frameTimer);
     c.disposeStream();
     const kind = scope === pop ? "panel" : "pc";
@@ -162,9 +171,10 @@ export function mountBrioLive(root, c) {
     const current = house.querySelector(".bl-" + kind);
     if (kind === "pc") pc = current;
     c.mountStream(current.querySelector("video"));
-    current.querySelector(".bl-mute")?.focus({ preventScroll:true });
+    if (focus) current.querySelector(".bl-mute")?.focus({ preventScroll:true });
   }
   const desktop = matchMedia("(min-width: 831px)");
+  const inline = () => !floor && desktop.matches;
   function changeLayout() {
     const watching = !!(desktop.matches ? pop : pc)?.querySelector(".bl-mute");
     setOpen(false, false);
@@ -179,7 +189,7 @@ export function mountBrioLive(root, c) {
       start(pop);
     }
   }
-  desktop.addEventListener("change", changeLayout);
+  if (!floor) desktop.addEventListener("change", changeLayout);
   function setOpen(open, returnFocus = true) {
     fab.setAttribute("aria-expanded", String(open));
     fab.setAttribute("aria-label", open ? "방송 닫기" : openLabel(b));
@@ -187,7 +197,7 @@ export function mountBrioLive(root, c) {
       pop.innerHTML = card(b, c, false, "panel");
       pop.hidden = false;
       refreshFrames(pop);
-      pop.querySelector(".bl-gate, .bl-panel-close")?.focus({preventScroll:true});
+      if (returnFocus) pop.querySelector(".bl-gate, .bl-panel-close")?.focus({preventScroll:true});
     } else {
       clearInterval(frameTimer);
       if (pop.querySelector("video")) c.disposeStream();
@@ -196,17 +206,24 @@ export function mountBrioLive(root, c) {
       if (returnFocus) fab.focus({ preventScroll: true });
     }
   }
-  if (c.resume && b.watch && ["live", "vod"].includes(b.state)) {
-    if (!desktop.matches) setOpen(true);
-    start(desktop.matches ? pc : pop);
-  } else if (desktop.matches) {
+  if (c.resume && canPlay()) {
+    if (!inline()) setOpen(true, false);
+    start(inline() ? pc : pop);
+  } else if (floor && c.reopen) {
+    setOpen(true, false);
+    if (c.reopen.playing) {
+      start(pop, false);
+      const mute = pop.querySelector(".bl-mute");
+      if (mute && !c.reopen.muted) mute.click();
+    }
+  } else if (inline()) {
     refreshFrames(pc);
   }
   house.addEventListener("keydown", event => {
     if (event.key === "Escape" && !pop.hidden && !sheet.open) setOpen(false);
   });
   house.addEventListener("click", (event) => {
-    if (!pop.hidden && !event.target.closest(".bl-pop,.bl-fab,.bl-sheet")) setOpen(false, false);
+    if (!pop.hidden && !event.target.closest('.bl-pop,.bl-fab,.bl-sheet,[data-bl="toggle"]')) setOpen(false, false);
     const el = event.target.closest("[data-bl]");
     if (!el) return;
     const act = el.dataset.bl;
@@ -224,6 +241,10 @@ export function mountBrioLive(root, c) {
     }
   });
   return {
+    snapshot() {
+      if (!floor || pop.hidden) return null;
+      return { id:b.id, playing:!!pop.querySelector(".bl-mute"), muted:pop.querySelector("video")?.muted };
+    },
     updateProducts(show, data) {
       const previous = products(b, c);
       b = show;

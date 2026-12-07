@@ -92,7 +92,7 @@ try {
     assert.equal(await page.locator(".partner-details").count(), 0);
     assert(
       await page.locator(".partner-float").evaluate((dock) => {
-        const buttons = [...dock.querySelectorAll(".float-action")];
+        const buttons = [dock.querySelector(".bl-fab"), dock.querySelector(".float-action.contact")].filter(Boolean);
         const [live, contact] = buttons.map((button) =>
           button.getBoundingClientRect(),
         );
@@ -314,9 +314,9 @@ try {
     if (w === 1440 || w === 390)
       await page.screenshot({ path: "test-results/home-" + w + ".png" });
     const positions = await page.evaluate(() => {
-      // LIVE 버튼은 미니 플레이어를 여는 버튼(.ld-fab)으로 바뀌었다.
+      // LIVE 버튼은 층 화면과 같은 미니 플레이어 버튼(.bl-fab)으로 문의하기 위에 붙는다.
       const live = document
-        .querySelector(".live-dock:not([hidden]) .ld-fab")
+        .querySelector(".bl-dock .float-actions .bl-fab")
         .getBoundingClientRect();
       const contact = document
         .querySelector(".contact")
@@ -373,12 +373,21 @@ try {
     ["floor/pickup", "주문·픽업 안내"],
     ["floor/studio", "라이브 방송"],
     ["floor/roof", "콘브리오 소개"],
+    ["floor/partner", "가맹 안내·상담"],
   ]) {
     await page.getByRole("button", { name: "메뉴 열기" }).click();
     await page.locator('.nav-drawer a[href="#' + route + '"]').click();
     await page
       .getByRole("heading", { name: title, exact: true, level: 1 })
       .waitFor();
+    const floorButton = page.locator(".bl-floor-fab");
+    await floorButton.click();
+    const preview = page.locator(".bl-floor-pop .bl-screen");
+    await preview.waitFor();
+    const bounds = await preview.boundingBox();
+    assert(Math.abs(bounds.width / bounds.height - 5 / 6) < .02);
+    assert.equal(await page.locator(".live-dock").isVisible(), false);
+    await page.locator(".bl-floor-pop").getByRole("button", {name:"미니 플레이어 닫기"}).click();
   }
   await page.goto(f.base + "/#shop");
   const dayCells = page.locator(".brio-calendar .date-bar a");
@@ -401,9 +410,18 @@ try {
     .getByRole("heading", { name: "이 조건의 공구가 없습니다." })
     .waitFor();
   await page.locator('.brio-floornav a[href="#floor/studio"]').click();
-  await page.locator(".brio-list a").first().click();
+  await page.getByRole("link",{name:/방송 상세/}).click();
   await page.locator(".lb-watch").click();
   await page.getByRole("dialog", {name:"로그인하고 라이브 보기"}).waitFor();
+  const floorGuest = await browser.newPage({viewport:{width:390,height:780}});
+  await floorGuest.goto(f.base + "/#floor/partner");
+  await floorGuest.locator(".bl-floor-fab").click();
+  await floorGuest.locator(".bl-floor-pop").getByRole("button",{name:"지금 시청하기"}).click();
+  await floorGuest.getByRole("button",{name:"일반 로그인",exact:true}).click();
+  await floorGuest.locator("[data-role=customer]").click();
+  await floorGuest.locator(".bl-floor-pop .bl-mute").waitFor();
+  assert.equal(new URL(floorGuest.url()).hash, "#floor/partner");
+  await floorGuest.close();
   await page.goto(f.base + "/#login");
   await page.locator(".login-benefit-slide").first().waitFor();
   assert.equal(await page.locator(".login-benefit-slide").count(), 3);
@@ -466,7 +484,7 @@ try {
   await page.locator("[data-shop-form=quote] button").click();
   await page.locator("[data-shop=checkout]").click();
   await page.locator("[data-shop=qr]").click();
-  await page.locator("dialog img").evaluate((img) => img.decode());
+  await page.locator("dialog[open] img").evaluate((img) => img.decode());
   await page.locator("[data-close-dialog]").click();
   await page.goto(f.base + "/#live/citrus");
   await page.locator(".lb-watch").click();
@@ -820,11 +838,12 @@ try {
       await p.locator('.brio-window img[src="/media/building/brick/partner.webp"]').waitFor();
       for(const [route,room] of [["product/1","market"],["orders","pickup"],["partner-inquiry","partner"]]) {
         await p.goto(f.base+"/#"+route);
-        await p.locator(`.brio-context img[src="/media/building/brick/${room}.webp"]`).waitFor();
+        assert.equal(await p.locator(".brio-context").count(),0);
+        await p.locator(room === "partner" ? ".partner-inquiry h1" : ".bl-dock").waitFor({state:"attached"});
         assert.equal(await p.locator("html").getAttribute("data-building-style"),"brick");
       }
       await p.goto(f.base+"/#login/register");
-      assert.equal(await p.locator(".account-card").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(255, 246, 236)");
+      await p.waitForFunction(()=>{const el=document.querySelector(".account-card");return el && getComputedStyle(el).backgroundColor==="rgb(255, 246, 236)";},null,{timeout:5000});
       await p.goto(f.base + "/#home");
       await p
         .getByRole("heading", { name: "이번 주 콘브리오 장보기" })

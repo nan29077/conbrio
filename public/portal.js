@@ -91,7 +91,7 @@ function header() {
 export function floatingActions(partner = false) {
   return `<aside class="float-actions ${partner ? "partner-float" : "shop-float"}" aria-label="라이브와 문의">
     <a class="float-action live-shortcut" href="#live" aria-label="본사 라이브 바로가기"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg><span>LIVE</span></a>
-    <button class="float-action contact" type="button" data-shop="${partner ? "partner-contact" : "ticket"}" aria-label="문의하기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.65-.82L4 20.5l1.33-4.35A8.5 8.5 0 1 1 20.5 11.5Z"/><path stroke-linecap="round" d="M8.5 11.5h.1m3.4 0h.1m3.4 0h.1"/></svg><span>문의하기</span></button>
+    <button class="float-action contact" type="button" data-shop="${partner ? "partner-contact" : "ticket"}" aria-label="문의하기" title="문의하기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.65-.82L4 20.5l1.33-4.35A8.5 8.5 0 1 1 20.5 11.5Z"/><path stroke-linecap="round" d="M8.5 11.5h.1m3.4 0h.1m3.4 0h.1"/></svg><span>문의하기</span></button>
   </aside>`;
 }
 export function franchise(appearance = {}) {
@@ -179,7 +179,7 @@ const esc = (v) =>
         c
       ],
   );
-export function inquiryPage(user, floorLink = "") {
+export function inquiryPage(user) {
   const types = [
     "유인점",
     "시간대 유인점",
@@ -187,5 +187,5 @@ export function inquiryPage(user, floorLink = "") {
     "기존 매장 병행형",
     "아직 정하지 않음",
   ];
-  return `<div class="partner-site">${header()}<section class="partner-inquiry">${floorLink}<h1>가맹 상담</h1><p>운영을 희망하는 지역과 매장 상황을 남겨주세요. 본사 가맹 담당자가 남겨주신 연락처로 연락드립니다.${user ? " 진행 단계는 알림함에서도 확인할 수 있어요." : ""}</p><form data-shop-form="partner-inquiry"><div class="inquiry-row"><label>이름<input name="name" required maxlength="35" autocomplete="name" value="${esc(user?.name || "")}"></label><label>연락처<input name="phone" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" pattern="0\\d{1,2}-?\\d{3,4}-?\\d{4}"></label></div><div class="inquiry-row"><label>희망 지역<input name="region" required maxlength="50" placeholder="예: 파주 운정"></label><label>희망 운영 형태<select name="storeType">${types.map((t) => `<option>${t}</option>`).join("")}</select></label></div><label>매장 상황과 궁금한 점<textarea name="body" rows="5" required maxlength="1000" placeholder="현재 운영 중인 매장, 보관 공간, 픽업 가능 시간 등을 알려주세요."></textarea></label><label class="inquiry-agree"><input type="checkbox" name="agree" required> 상담 연락을 위한 이름·연락처·지역 수집에 동의합니다. <a href="#privacy">개인정보처리방침</a></label><button>본사에 상담 신청</button></form></section>${floatingActions(true)}</div>`;
+  return `<div class="partner-site">${header()}<section class="partner-inquiry"><h1>가맹 상담</h1><p>운영을 희망하는 지역과 매장 상황을 남겨주세요. 본사 가맹 담당자가 남겨주신 연락처로 연락드립니다.${user ? " 진행 단계는 알림함에서도 확인할 수 있어요." : ""}</p><form data-shop-form="partner-inquiry"><div class="inquiry-row"><label>이름<input name="name" required maxlength="35" autocomplete="name" value="${esc(user?.name || "")}"></label><label>연락처<input name="phone" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" pattern="0\\d{1,2}-?\\d{3,4}-?\\d{4}"></label></div><div class="inquiry-row"><label>희망 지역<input name="region" required maxlength="50" placeholder="예: 파주 운정"></label><label>희망 운영 형태<select name="storeType">${types.map((t) => `<option>${t}</option>`).join("")}</select></label></div><label>매장 상황과 궁금한 점<textarea name="body" rows="5" required maxlength="1000" placeholder="현재 운영 중인 매장, 보관 공간, 픽업 가능 시간 등을 알려주세요."></textarea></label><label class="inquiry-agree"><input type="checkbox" name="agree" required> 상담 연락을 위한 이름·연락처·지역 수집에 동의합니다. <a href="#privacy">개인정보처리방침</a></label><button>본사에 상담 신청</button></form></section>${floatingActions(true)}</div>`;
 }

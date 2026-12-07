@@ -1,6 +1,6 @@
 import { requestKey } from "./request-key.js";
 import { nearbyPage, bindNearby } from "./nearby.js";
-import { buildingHome, buildingFloor, buildingNav, floorContext } from "./building.js";
+import { bindFloorMotion, buildingHome, buildingFloor, buildingNav } from "./building.js";
 import { mallPage, bindMall } from "./mall.js";
 import { startLiveDock } from "./live-dock.js";
 import { watchGate } from "./live-gate.js";
@@ -286,8 +286,6 @@ function shell(body) {
     const label = route === "login/register" ? "회원가입 양식" : "로그인 양식";
     return `<div class="shop account-view"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<button class="account-jump" type="button" data-shop="account-fields">${label} ↓</button></div></header><div class="wrap main-area">${body}</div></div>`;
   }
-  const floor = {product:"market",search:"market",regular:"market",extra:"market",wish:"market",cart:"pickup",orders:"pickup",stores:"pickup","choose-store":"pickup",inbox:"pickup",help:"pickup",contact:"pickup",story:"roof",terms:"roof",privacy:"roof"}[pagePart()];
-  if (floor) body=floorContext(floor,data.appearance?.buildingStyle)+body;
   const pickupControl = mallId || active==="mall-stores" ? "" : `<button class="place" type="button" data-shop="stores" aria-label="내 픽업점 선택">${icon("pin",16)}<span>${esc(store().name || "픽업점 선택")}</span>${icon("down",13)}</button>`;
   return `<div class="shop"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<nav class="desk-nav" aria-label="주요 메뉴">${nav(active)}</nav><div class="head-acts">${pickupControl}<button class="ib" data-shop="search" aria-label="상품 검색">${icon("search")}</button>${data.user ? `<a class="ib" href="#inbox" aria-label="알림함 ${unread()}개 새 알림">${icon("bell")}${unread() ? `<span class="qty-badge">${unread()}</span>` : ""}</a>` : ""}${bagLink("ib")}<a class="ib account" href="#my" aria-label="마이페이지">${icon("user")}</a></div></div></header><div class="${pagePart() === "home" ? "home-sections" : "wrap main-area"}">${body}</div><footer class="footer"><div class="wrap foot-inner"><div>${brand()}<p>${esc(data.brand.slogan || "함께 담고, 동네에서 만나요.")}</p></div><div>${esc(store().name)} · ${esc(store().hours || "수령 시간은 점포별 안내")}<br><a href="#help">고객센터 · 자주 묻는 질문</a> · <button class="text-link" data-shop="ticket">1:1 문의</button> · <button class="text-link" data-shop="share">콘브리오 공유하기</button><br><a href="#entry">건물 전체 보기</a> · <a href="#franchise">가맹점 안내</a> · <a href="#terms">이용약관</a> · <a href="#privacy"><strong>개인정보처리방침</strong></a></div></div></footer><div class="mobile-dock${mallId ? " mall-navigation" : ""}">${mallId ? "" : floatingActions()}<nav class="bottom-nav" aria-label="모바일 메뉴">${nav(active, true)}</nav></div></div>`;
 }
@@ -433,16 +431,31 @@ function floorAccess(floor) {
   return `<section class="brio-access"><h2>내 가맹점의 ${market ? "공구 상품" : "방송"} 보기</h2><p>매장에서 받은 링크나 QR로 들어오면 해당 점포의 ${market ? "판매 상품과 픽업 일정" : "방송 편성과 소개 상품"}을 확인할 수 있어요. 초대 코드가 있다면 계정에 등록해 주세요.</p><div class="brio-actions">${link(data.user ? "초대 코드 등록" : "로그인·가입",data.user ? "my" : "login",true)}${link("픽업점 찾기","stores")}${demo ? `<a href="/?store=${encodeURIComponent(demo.id)}&source=storeqr#${destination}">${esc(demo.name)} 시연 보기</a>` : ""}</div></section>`;
 }
 function studioListings() {
-  if (data.gate) return floorAccess("studio");
+  const current = data.showcase;
+  const playable = current && ["live","vod"].includes(current.state);
+  const feature = playable ? `<article class="brio-live-feature">
+    <img src="${imageUrl(current.provider === "demo" && current.state === "live" ? "/media/showcase-preview.webp" : current.image, "/media/live.webp")}" alt="" loading="lazy">
+    <div><p class="brio-live-status${current.state === "live" ? " on" : ""}">${current.state === "live" ? "방송 중" : "다시보기"}</p>
+    <h2>${esc(current.title)}</h2><p>${current.productIds?.length || 0}개 방송 상품 · ${esc(timeLabel(current.start))}</p>
+    <div class="brio-live-actions"><button type="button" data-bl="toggle">지금 시청하기</button>${!data.gate ? `<a href="#live/${encodeURIComponent(current.id)}">방송 상세 ↗</a>` : ""}</div></div>
+  </article>` : "";
+  if (data.gate) return feature + floorAccess("studio");
   const states = [
     ["방송 중", ["live","paused"]], ["다음 방송", ["scheduled","rehearsal"]], ["지난 방송", ["vod","ended","processing"]],
   ];
   const rows = states.map(([title, statuses]) => {
-    const shows = data.broadcasts.filter(b => statuses.includes(b.state)).sort((a,b) => title === "지난 방송" ? Date.parse(b.start)-Date.parse(a.start) : Date.parse(a.start)-Date.parse(b.start));
+    const shows = data.broadcasts.filter(b => statuses.includes(b.state) && !(playable && current.id === b.id)).sort((a,b) => title === "지난 방송" ? Date.parse(b.start)-Date.parse(a.start) : Date.parse(a.start)-Date.parse(b.start));
     if (!shows.length) return "";
-    return `<section class="brio-list"><h2>${title}</h2>${shows.map(b=>`<a href="#live/${encodeURIComponent(b.id)}"><div><small>${esc(stateName[b.state] || title)} · ${esc(timeLabel(b.start))}</small><strong>${esc(b.title)}</strong></div><span aria-hidden="true">↗</span></a>`).join("")}</section>`;
+    return `<section class="brio-list"><h2>${title}</h2>${shows.map(b=>`<a href="#live/${encodeURIComponent(b.id)}"><img src="${imageUrl(b.image, "/media/live.webp")}" alt="" loading="lazy"><div><small>${esc(stateName[b.state] || title)} · ${esc(timeLabel(b.start))}</small><strong>${esc(b.title)}</strong><small>방송 상품 ${b.productIds.length}개</small></div><span aria-hidden="true">↗</span></a>`).join("")}</section>`;
   }).join("");
-  return rows || '<section class="brio-access"><h2>새 방송을 준비하고 있어요.</h2><p>다음 편성이 등록되면 이곳에서 확인할 수 있습니다.</p><a href="#shop">오늘의 공구 둘러보기 →</a></section>';
+  return feature + rows || '<section class="brio-access"><h2>새 방송을 준비하고 있어요.</h2><p>다음 편성이 등록되면 이곳에서 확인할 수 있습니다.</p><a href="#shop">오늘의 공구 둘러보기 →</a></section>';
+}
+function pickupDesk() {
+  const s = !data.gate && store();
+  return s ? `<section class="brio-pickup-desk" data-floor-reveal><div><h2>${esc(s.name)}</h2>
+    <dl><div><dt>매장 주소</dt><dd>${esc(s.address || "픽업점에서 확인해 주세요.")}</dd></div>
+    <div><dt>운영 시간</dt><dd>${esc(s.hours || "픽업점에서 확인해 주세요.")}</dd></div></dl></div>
+    <a href="#stores">다른 픽업점 보기 ↗</a></section>` : "";
 }
 function gatePage(part) {
   const what = part === "live" ? "본사 라이브" : part === "mall" ? "콘브리오몰" : "공동구매";
@@ -459,11 +472,26 @@ function storesPage() {
     `<div class="location-grid">${data.stores.map((s) => `<article class="location-card"><div class="kicker">${icon("pin", 17)}${esc(s.region)}</div><h2>${esc(s.name)}</h2><p>${esc(s.address)}</p><dl><dt>픽업 시간</dt><dd>${esc(s.hours)}</dd><dt>운영 형태</dt><dd>${esc(s.type)}</dd></dl>${s.id === data.storeId && !data.gate ? link("이 점포 공구 보기", "shop", true) : (data.entryStores || []).includes(s.id) && data.user?.role === "customer" ? btn("이 점포로 바꾸기", "select-store", `data-id="${esc(s.id)}"`, true) : `<p class="meta">이 가맹점의 링크나 QR, 초대 코드로 들어오면 이곳에서 장볼 수 있어요.</p>${data.demo ? `<a class="btn" href="/?store=${encodeURIComponent(s.id)}&source=storeqr">시연: 이 가맹점 링크로 들어가기</a>` : ""}`}${data.mallStores?.includes(s.id) && (data.entryStores || []).includes(s.id) ? ` <a class="btn" href="/?mall=${encodeURIComponent(s.id)}">콘브리오몰 보기</a>` : ""}</article>`).join("")}</div>`,
   );
 }
+function infoCards(title, items, lead = "") {
+  return `<section class="info-block"><h2>${title}</h2>${lead ? `<p class="info-lead">${lead}</p>` : ""}<div class="info-grid">${items.map(([h, p]) => `<article><h3>${h}</h3><p>${p}</p></article>`).join("")}</div></section>`;
+}
 function storyPage() {
   return page(
     "콘브리오 소개",
     "음악에서 ‘생기 있게’를 뜻하는 con brio처럼, 동네 장보기에 활기를 더합니다.",
-    `<div class="story-layout"><img src="/media/neighborhood-pickup.webp" alt="동네 매장에서 신선한 식재료를 건네는 모습"><div><h2>함께 담고,<br>동네에서 만나요.</h2>${pickupSteps()}${link("내 주변 픽업점 찾기", "stores", true)}</div></div>`,
+    `<div class="story-layout"><img src="/media/neighborhood-pickup.webp" alt="동네 매장에서 신선한 식재료를 건네는 모습"><div><h2>함께 담고,<br>동네에서 만나요.</h2>${pickupSteps()}${link("내 주변 픽업점 찾기", "stores", true)}</div></div>
+    ${infoCards("콘브리오가 지키는 세 가지", [
+      ["본사가 먼저 고르고 확인해요", "산지와 구성, 중량과 포장 단위를 본사가 먼저 확인한 상품만 공동구매로 열어요. 상품 상세에서 구성과 주문 마감, 남은 수량을 그대로 볼 수 있어요."],
+      ["방송으로 직접 보여드려요", "라이브에서는 진행자가 상품의 단면과 포장 구성을 카메라 앞에서 보여드리고 채팅 질문에 답해요. 지난 방송은 다시보기로 보고 지금 판매 조건대로 담을 수 있어요."],
+      ["동네 가게에서 건네받아요", "주문은 들어온 가맹점으로 모이고, 매장이 입고한 상품을 검수한 뒤 준비 알림을 보내요. 택배 상자를 기다리는 대신 가까운 매장에서 수령번호로 받아요."],
+    ])}
+    ${infoCards("함께 만드는 사람들", [
+      ["본사", "상품을 고르고 방송을 진행해요. 회차별 주문을 모아 가맹점에 배정하고, 취소·환불 요청을 확인해 결과를 알려드려요."],
+      ["우리 동네 가맹점", "가까운 픽업 매장이에요. 배정된 상품을 입고·검수하고, 수령번호나 QR을 확인한 뒤 상품을 건네요. 매장 링크·QR로 들어오면 그 매장의 공구가 열려요."],
+      ["이웃", "같은 날 함께 주문하는 동네 구매자예요. 주문이 모일수록 공동구매가 든든해지고, 추천 링크로 가까운 이웃을 초대할 수 있어요."],
+    ])}
+    <section class="info-block info-note"><h2>con brio, 생기 있게</h2><p>콘브리오(CON BRIO)는 악보에서 ‘생기 있게, 활기차게’ 연주하라는 뜻의 말이에요. 엠블럼의 음표와 재생 삼각형은 방송으로 먼저 만나는 장보기를, 바깥을 감싸는 황토빛 곡선은 이웃을 맞이하는 동네 가게를 담았어요. 오늘 저녁 식탁에 오를 먹거리를 이웃과 함께 고르고, 익숙한 골목의 가게에서 건네받는 일. 콘브리오가 매일 만들고 싶은 장면이에요.</p></section>
+    <div class="info-actions">${link("오늘의 공구 보기", "shop", true)}${link("본사 라이브 편성", "floor/studio")}${link("주문·픽업 안내", "floor/pickup")}${link("가맹 안내", "franchise")}</div>`,
   );
 }
 function responsivePhoto(src, desktopSize) {
@@ -883,19 +911,30 @@ const faqs = [
     "초대 코드는 어디서 받나요?",
     "픽업점 QR, 이웃의 추천 링크, 카카오 채널 안내에서 받을 수 있어요. 마이페이지에서 언제든 등록할 수 있습니다.",
   ],
+  ["주문", "결제는 언제 확정되나요?", "결제하기를 누르면 서버가 상품 가격과 적용 할인을 다시 계산한 뒤 확정해요. 결제가 끝나면 픽업·주문 메뉴에 주문과 수령번호가 바로 표시됩니다."],
+  ["주문", "다른 가맹점 장바구니가 따로 보여요.", "장바구니는 들어온 가맹점마다 따로 담겨요. 주문도 가맹점별로 결제하고, 그 가맹점에서 찾아가요. 장바구니 화면에서 다른 매장에 담아 둔 상품을 확인할 수 있어요."],
+  ["가격", "방송이 끝나도 라이브 가격으로 살 수 있나요?", "방송이 끝난 상품은 상품 상세에 표시된 지금의 판매 조건과 가격으로 주문돼요. 다시보기 화면에서 담을 때도 현재 가격이 적용됩니다."],
+  ["픽업", "수령번호를 잃어버렸어요.", "픽업·주문 메뉴에서 주문을 열면 수령번호와 수령 QR을 언제든 다시 볼 수 있어요. 매장에서는 그 화면을 보여주시면 됩니다."],
+  ["픽업", "매장 운영 시간은 어디서 보나요?", "상단의 픽업점 이름을 누르거나 픽업점 찾기에서 매장별 주소와 운영 시간, 연락처를 확인할 수 있어요."],
+  ["취소·환불", "받은 상품에 문제가 있어요.", "픽업·주문 메뉴에서 해당 상품의 환불을 요청하거나 1:1 문의에 상품 상태를 적어 주세요. 본사가 가맹점과 확인한 뒤 결과를 알림함으로 알려드려요."],
+  ["라이브", "라이브 영상은 누가 볼 수 있나요?", "콘브리오 회원이면 누구나 볼 수 있어요. 카카오·네이버 간편로그인, 회원가입, 일반 로그인 모두 가능하고, 로그인 전에는 방송 미리보기만 보여요."],
+  ["라이브", "다시보기에서도 구매할 수 있나요?", "네. 다시보기 화면의 방송 상품도 바로 담을 수 있어요. 가격과 남은 수량은 지금 판매 조건을 따릅니다."],
+  ["계정", "닉네임은 어떻게 정하면 좋나요?", "픽업할 때 점주님이 바로 알아볼 수 있게 ‘단지·동네 이름 + 숫자 4자리’로 지어 주세요. 예: 가람마을 1234. 마이페이지에서 언제든 바꿀 수 있어요."],
+  ["계정", "가맹점 링크 없이 들어왔어요.", "공구 상품과 방송 상품은 가맹점에서 받은 링크나 QR, 초대 코드로 들어와야 담을 수 있어요. 가까운 매장에 링크를 요청하거나 픽업점 찾기에서 매장을 확인해 보세요."],
+  ["계정", "알림 수신은 어디서 바꾸나요?", "마이페이지의 알림 설정에서 픽업 안내, 방송 알림, 혜택 소식 수신을 채널별로 켜고 끌 수 있어요."],
 ];
 function helpPage() {
   const groups = [...new Set(faqs.map((f) => f[0]))];
   return page(
     "고객센터",
     "자주 묻는 질문을 먼저 확인해 보세요. 해결되지 않으면 1:1 문의를 남겨 주세요.",
-    `<div class="two-col"><section class="stack">${groups.map((g) => `<div class="panel stack faq-group"><h2>${esc(g)}</h2>${faqs
+    `<nav class="info-quick" aria-label="빠른 해결">${[["orders","주문·수령번호 확인","수령번호와 QR, 준비 상태"],["stores","픽업점 찾기","주소와 운영 시간"],["inbox","알림함","준비 완료·답변 알림"],["floor/studio","방송 편성","라이브와 다시보기"]].map(([to,h,p])=>`<a href="#${to}"><strong>${h}</strong><span>${p}</span></a>`).join("")}</nav><div class="two-col"><section class="stack">${groups.map((g) => `<div class="panel stack faq-group"><h2>${esc(g)}</h2>${faqs
       .filter((f) => f[0] === g)
       .map(
         ([, q, a]) =>
           `<details class="faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`,
       )
-      .join("")}</div>`).join("")}</section><aside class="panel stack"><h2>도움이 더 필요하신가요?</h2><p class="meta">${esc(store().name)} · ${esc(store().hours)}<br>${esc(store().phone || "")}</p>${btn(icon("chat", 16) + "1:1 문의하기", "ticket", "", true)}${link("픽업·주문 조회", "orders")}${link("내 문의 내역", "my")}</aside></div>`,
+      .join("")}</div>`).join("")}</section><aside class="panel stack"><h2>도움이 더 필요하신가요?</h2><p class="meta">${esc(store().name)} · ${esc(store().hours)}<br>${esc(store().phone || "")}</p><p>주문·상품 문의는 본사로, 수령 일정과 매장 이용은 픽업점으로 남기면 더 빨리 확인할 수 있어요. 답변은 알림함과 마이페이지에서 볼 수 있어요.</p>${btn(icon("chat", 16) + "1:1 문의하기", "ticket", "", true)}${link("픽업·주문 조회", "orders")}${link("내 문의 내역", "my")}<p class="meta">문의할 때 주문 날짜, 상품명, 수령번호를 함께 적어 주시면 확인이 빨라요.</p></aside></div>`,
   );
 }
 function policyPage(kind) {
@@ -905,6 +944,12 @@ function policyPage(kind) {
     ["제3조 픽업", "주문 상품은 선택한 픽업점에서 수령번호 또는 QR 확인 후 전달합니다. 수령일이 지난 상품은 미수령으로 처리될 수 있습니다."],
     ["제4조 취소와 환불", "입고 전 주문은 전체 취소를, 수령 전후 상품 이상은 상품별 환불을 요청할 수 있습니다. 환불은 본사 확인 후 결제 수단으로 처리합니다."],
     ["제5조 라이브 채팅", "방송 채팅에 타인을 비방하거나 광고·개인정보를 게시하면 본사가 숨김 처리할 수 있습니다."],
+    ["제6조 회원 가입과 계정", "회원은 간편로그인(카카오·네이버) 또는 아이디 가입으로 계정을 만들 수 있습니다. 회원은 닉네임과 연락처, 배송지를 정확하게 유지하고 계정을 타인에게 양도하거나 빌려주지 않습니다."],
+    ["제7조 가맹점 연결", "공동구매와 방송 상품 주문은 회원이 가맹점 링크·QR·초대 코드로 연결된 가맹점을 통해 이루어지며, 장바구니와 주문은 가맹점별로 구분됩니다."],
+    ["제8조 가격 표시", "상품 가격은 판매 기간과 회원 등급, 방송 진행 여부에 따라 달라질 수 있으며, 주문 시점에 상품 상세와 결제 화면에 표시된 금액이 적용됩니다."],
+    ["제9조 회원의 의무", "회원은 수령일에 맞춰 상품을 찾아가고, 서비스를 이용하며 다른 회원과 가맹점의 권리를 침해하지 않습니다. 부정한 방법으로 할인이나 혜택을 받으면 이용이 제한될 수 있습니다."],
+    ["제10조 서비스 변경과 중단", "콘브리오는 방송 편성, 판매 상품, 화면 구성을 바꿀 수 있으며, 점검이나 장애로 서비스를 일시 중단할 때는 가능한 한 미리 알립니다."],
+    ["제11조 분쟁 해결", "서비스 이용과 관련한 불만은 고객센터 1:1 문의로 접수하며, 콘브리오는 접수된 내용을 확인해 처리 결과를 알림함으로 안내합니다."],
   ];
   const privacy = [
     ["수집 항목", "아이디, 이름 또는 닉네임, 픽업점, 주문·수령 내역, 문의 내용, 알림 수신 설정. 가맹 상담 시 이름·연락처·희망 지역."],
@@ -912,6 +957,11 @@ function policyPage(kind) {
     ["보관 기간", "회원 탈퇴 시까지 보관하며, 전자상거래 관련 법령이 정한 거래 기록은 해당 기간 동안 보관합니다."],
     ["제3자 제공", "픽업 처리를 위해 선택한 픽업점에 주문자 이름과 수령번호를 제공합니다."],
     ["수신 동의 철회", "마이페이지 알림 설정에서 광고성 안내와 채널별 수신을 언제든 끌 수 있습니다."],
+    ["수집 방법", "회원 가입과 프로필 설정, 간편로그인 연동(이용자가 동의한 항목), 주문과 문의 작성, 가맹 상담 신청 과정에서 수집합니다."],
+    ["파기 절차", "보관 기간이 끝나거나 처리 목적을 달성한 정보는 지체 없이 파기합니다. 전자 파일은 복구할 수 없는 방법으로 삭제합니다."],
+    ["이용자의 권리", "이용자는 언제든 자신의 개인정보를 조회·수정하고, 처리 정지나 회원 탈퇴를 요청할 수 있습니다. 마이페이지 또는 고객센터 1:1 문의로 요청해 주세요."],
+    ["안전성 확보 조치", "접근 권한을 역할별로 나누고, 비밀번호는 암호화해 저장하며, 접속 기록을 보관해 개인정보를 보호합니다."],
+    ["개인정보 보호 문의", "개인정보 처리와 관련한 문의, 열람·정정 요청은 고객센터 1:1 문의로 접수할 수 있으며 본사 담당자가 확인해 답변합니다."],
   ];
   const rows = kind === "terms" ? terms : privacy;
   return page(
@@ -1119,9 +1169,12 @@ async function photoData(file) {
   }
 }
 function loginOrigin(el) {
-  const broadcast = el?.closest("[data-bl-sheet]")?.dataset.broadcastId;
+  const sheet = el?.closest("[data-bl-sheet]");
+  const broadcast = sheet?.dataset.broadcastId;
+  if (broadcast && sheet.closest(".brio-floor, .bl-dock")) return route + "~watch/" + encodeURIComponent(broadcast);
   return broadcast ? "entry/watch/" + encodeURIComponent(broadcast) : route || "home";
 }
+const resumesLive = (destination) => destination.startsWith("entry/watch/") || destination.includes("~watch/");
 function askLogin(el) {
   afterLogin = loginOrigin(el);
   go("login");
@@ -1214,7 +1267,7 @@ async function loginDone(guest, sid) {
   await loadState();
   if (!data.user) throw Error("로그인 정보를 유지할 수 없습니다. 브라우저의 쿠키 설정을 확인해 주세요.");
   mergeGuest(guest, sid);
-  if (data.user.role !== "customer" && !afterLogin.startsWith("entry/watch/")) return go("ops");
+  if (data.user.role !== "customer" && !resumesLive(afterLogin)) return go("ops");
   return continueBuyer();
 }
 // 간편로그인 첫 진입 시트(이용 동의 → 프로필 설정). 뒤에는 보던 화면이 그대로 보인다.
@@ -1260,7 +1313,7 @@ async function continueBuyer() {
     const linked = mallId && data.mall ? mallId : linkStore && allowed.includes(linkStore) ? linkStore : allowed.length === 1 ? allowed[0] : "";
     if (!linked && !mallId && params.get("catalog")==="mall-stores") return go("mall-stores");
     // 메인화면 플레이어에서 로그인했으면 가맹점 선택으로 보내지 않고 보던 방송으로 돌아간다.
-    if (!linked && afterLogin.split("/")[0] !== "entry") return go("choose-store");
+    if (!linked && !resumesLive(afterLogin)) return go("choose-store");
     if (linked) {
       await action("choosePickup",{storeId:linked});
       await loadState();
@@ -1890,9 +1943,38 @@ async function loadState() {
   applyState(await fetchState());
 }
 let entryPlayer;
+let disconnectFloorMotion;
+let dockState = {};
 async function render() {
+  await paint();
+  mountDock();
+}
+// 서브 페이지 오른쪽 아래 라이브 버튼·미니 플레이어: 층 화면과 같은 플레이어(brio-live)를 문의하기 버튼 위에 단다.
+// 열어 둔 미니 플레이어는 다른 서브 페이지로 옮겨도 다시 열어 둔다.
+function mountDock() {
+  const float = root.querySelector(".float-actions");
+  if (entryPlayer || !float || float.closest(".bl-dock")) return;
+  const host = float.closest(".shop, .partner-site") || root.firstElementChild;
+  host.classList.add("bl-dock");
+  float.querySelector(".live-shortcut")?.remove();
+  const { open, watch } = dockState;
+  const matching = watch && [data.showcase, ...data.broadcasts].find(b => b && encodeURIComponent(b.id) === watch);
+  const resume = !!(watch && data.user && !onboardStep());
+  if (resume) {
+    history.replaceState(null, "", location.pathname + location.search + "#" + route);
+    if (!matching || !["live","vod"].includes(matching.state)) toast("선택한 방송은 현재 시청할 수 없습니다.");
+  }
+  entryPlayer = mountBrioLive(root, {data, esc, money, imageUrl, timeLabel, streamMarkup, mountStream, disposeStream,
+    broadcast: matching || data.showcase, resume: resume && !!matching,
+    reopen: !watch && open && {...open, playing:open.playing && open.id === data.showcase?.id}});
+}
+async function paint() {
+  const previousRoute = route;
+  const openPlayer = entryPlayer?.snapshot();
   entryPlayer?.dispose();
   entryPlayer = undefined;
+  disconnectFloorMotion?.();
+  disconnectFloorMotion = undefined;
   disposeStream();
   route =
     location.hash.slice(1) ||
@@ -1907,6 +1989,9 @@ async function render() {
           : ["store", "invite", "source"].some((key) => params.has(key))
           ? "home"
           : "entry");
+  const [baseRoute, floorWatch] = route.split("~watch/");
+  route = baseRoute;
+  dockState = { open: openPlayer, watch: floorWatch };
   const [part, arg] = route.split("/");
   if (part === "auth-complete") {
     const saved = sessionStorage.getItem("conbrio:social-return");
@@ -1951,7 +2036,19 @@ async function render() {
     let content = "";
     if (id === "market") content = data.gate && arg === "past" ? floorAccess(id) : dailyPage(arg, true);
     if (id === "studio") content = studioListings();
+    if (id === "pickup") content = pickupDesk();
     root.innerHTML = buildingFloor(id,content,data.appearance.buildingStyle) || shell(page("페이지를 찾을 수 없습니다.","",link("건물 전체 보기","entry")));
+    disconnectFloorMotion = bindFloorMotion(root.querySelector(".brio-floor"));
+    const matching = floorWatch && [data.showcase, ...data.broadcasts].find(b => b && encodeURIComponent(b.id) === floorWatch);
+    const resume = !!(floorWatch && data.user && !onboardStep());
+    if (resume) {
+      history.replaceState(null, "", location.pathname + location.search + "#" + route);
+      if (!matching || !["live","vod"].includes(matching.state)) toast("선택한 방송은 현재 시청할 수 없습니다.");
+    }
+    const reopen = !floorWatch && previousRoute === route && openPlayer;
+    entryPlayer = mountBrioLive(root, {data, esc, money, imageUrl, timeLabel, streamMarkup, mountStream, disposeStream,
+      broadcast: matching || data.showcase, resume: resume && !!matching,
+      reopen: reopen && {...reopen, playing:reopen.playing && reopen.id === data.showcase?.id}});
     return;
   }
   if (part === "franchise") {
@@ -1963,7 +2060,7 @@ async function render() {
     return;
   }
   if (part === "partner-inquiry") {
-    root.innerHTML = inquiryPage(data.user, floorContext("partner",data.appearance.buildingStyle));
+    root.innerHTML = inquiryPage(data.user);
     return;
   }
   if (part === "ops") {
@@ -2089,7 +2186,12 @@ async function render() {
       body = helpPage();
       break;
     case "contact":
-      body = page("문의하기", "문의할 내용을 선택해 주세요.", `<div class="panel stack"><h2>장보기·픽업·점포 운영</h2><p>본사나 픽업점에 문의를 남기고 마이페이지에서 답변을 확인하세요.</p><div class="actions">${btn("이용 문의 남기기", "ticket", "", true)}${link("자주 묻는 질문", "help")}${link("창업·가맹 상담", "partner-inquiry")}</div></div>`, true);
+      body = page("문의하기", "문의할 내용에 맞는 창구를 고르면 더 빨리 답을 받을 수 있어요.", `${infoCards("어떤 문의인가요?", [
+        ["주문·결제", "결제 금액, 주문 내역, 같은 날 여러 번 주문한 묶음처럼 주문 자체에 관한 문의는 본사로 남겨 주세요."],
+        ["픽업·수령 일정", "매장 운영 시간, 수령일 방문이 어려운 경우처럼 수령에 관한 내용은 내 픽업점으로 남기면 점주님이 바로 확인해요."],
+        ["상품 이상·환불", "받은 상품에 문제가 있으면 픽업·주문 메뉴에서 상품별 환불을 요청하거나, 상품 상태를 적어 본사에 문의해 주세요."],
+        ["라이브·계정", "방송 시청, 로그인, 닉네임과 알림 설정에 관한 문의도 본사가 확인해 알림함으로 답해 드려요."],
+      ])}<div class="panel stack"><h2>장보기·픽업·점포 운영</h2><p>본사나 픽업점에 문의를 남기고 마이페이지에서 답변을 확인하세요. 주문 날짜, 상품명, 수령번호를 함께 적어 주시면 확인이 빨라요.</p><div class="actions">${btn("이용 문의 남기기", "ticket", "", true)}${link("자주 묻는 질문", "help")}${link("주문·수령번호 확인", "orders")}</div></div><div class="panel stack"><h2>매장을 열고 싶으신가요?</h2><p>희망 지역과 매장 보유 여부, 보관 공간과 운영 가능 시간을 남겨 주시면 본사 가맹 담당자가 연락드려요.</p><div class="actions">${link("창업·가맹 상담", "partner-inquiry", true)}${link("가맹 운영 살펴보기", "franchise")}</div></div>`, true);
       break;
     case "terms":
     case "privacy":
@@ -2163,13 +2265,13 @@ document.addEventListener("visibilitychange", () => {
 });
 // A viewer can keep the same link open while headquarters starts or ends the show.
 setInterval(async () => {
-  const playingEntry = pagePart() === "entry" && root.querySelector(".bl-mute")?.closest("[data-bl-card]");
+  const playingMini = root.querySelector(".bl-mute")?.closest("[data-bl-card]");
   if (
     !data ||
     document.hidden ||
     busy ||
-    dialog.open ||
-    (!playingEntry && !["home", "mall", "live", "shop","floor"].includes(pagePart()))
+    dialog.open || root.querySelector(".bl-sheet[open]") ||
+    (!playingMini && !["home", "mall", "live", "shop","floor"].includes(pagePart()))
   )
     return;
   const previous = data,
@@ -2182,12 +2284,12 @@ setInterval(async () => {
       hash !== location.hash ||
       revision !== serial ||
       busy ||
-      dialog.open
+      dialog.open || root.querySelector(".bl-sheet[open]")
     )
       return;
-    if (playingEntry) {
-      if (!playingEntry.isConnected) return;
-      const id = playingEntry.dataset.blCard;
+    if (playingMini) {
+      if (!playingMini.isConnected) return;
+      const id = playingMini.dataset.blCard;
       const show = [next.showcase, ...next.broadcasts].find(b => b?.id === id);
       const previousShow = [previous.showcase, ...previous.broadcasts].find(b => b?.id === id);
       applyState(next);
@@ -2198,7 +2300,7 @@ setInterval(async () => {
       }
       return;
     }
-    const changed = ["products", "broadcasts", "stores", "user", "mall", "appearance"].some(
+    const changed = ["products", "broadcasts", "showcase", "stores", "user", "mall", "appearance"].some(
       (key) => JSON.stringify(previous[key]) !== JSON.stringify(next[key]),
     );
     if (changed) {

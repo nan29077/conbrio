@@ -1466,3 +1466,25 @@ summary:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* 서브 페이지 안내 블록(소개·고객센터·문의) */
+.shop .info-block {margin-top:clamp(28px,4.5vw,52px)}
+.shop .info-block h2 {margin:0 0 6px;font-size:clamp(20px,2.2vw,26px);letter-spacing:-.03em}
+.shop .info-lead {margin:0 0 4px;color:var(--muted);line-height:1.7}
+.shop .info-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px;margin-top:14px}
+.shop .info-grid article {padding:18px 18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--pastel-soft,#fffdf7)}
+.shop .info-grid h3 {margin:0 0 8px;font-size:16.5px;letter-spacing:-.02em}
+.shop .info-grid p {margin:0;font-size:14.5px;line-height:1.7;color:var(--muted)}
+.shop .info-note p {max-width:760px;margin:8px 0 0;line-height:1.8;color:var(--muted)}
+.shop .info-actions {display:flex;flex-wrap:wrap;gap:10px;margin-top:clamp(24px,4vw,40px)}
+.shop .info-quick {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.shop .info-quick a {display:grid;gap:3px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--pastel-soft,#fffdf7);text-decoration:none;color:inherit}
+.shop .info-quick a:hover {border-color:var(--green)}
+.shop .info-quick strong {font-size:15px}
+.shop .info-quick span {font-size:13px;color:var(--muted)}
+.shop .narrow .info-block:first-child {margin-top:0}
+.shop .narrow .info-block + .panel {margin-top:18px}
+.shop .narrow .panel + .panel {margin-top:14px}
+@media (max-width:830px) {
+  .shop .info-quick {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

@@ -1,5 +1,5 @@
 /* 건물 외장의 색과 마감은 방송 헤더와 모바일 손잡이에 함께 적용한다. */
-.brio-house {
+:is(.brio-house,.brio-floor,.bl-dock) {
   --bl-surface:var(--brio-surface);
   --bl-tint:var(--brio-tint);
   --bl-rule:var(--brio-rule);
@@ -13,18 +13,18 @@
   --bl-button-radius:24px;
   --bl-finish:linear-gradient(115deg,#fff1,transparent 55%,#0001);
 }
-[data-building-style="garden"] .brio-house {--bl-face:#3e604a;--bl-metal:#d3e3a7;--bl-radius:20px 20px 10px 10px}
-[data-building-style="brick"] .brio-house {--bl-face:#793f32;--bl-metal:#ebbd82;--bl-radius:8px;--bl-button-radius:9px}
-[data-building-style="timber"] .brio-house {--bl-face:#624b38;--bl-metal:#e8c999;--bl-radius:10px;--bl-button-radius:12px;--bl-finish:repeating-linear-gradient(2deg,transparent 0 5px,#ffdcab0c 6px,transparent 8px)}
-[data-building-style="evening"] .brio-house {--bl-face:#223b46;--bl-metal:#f5cb87;--bl-radius:16px}
-[data-building-style="limestone"] .brio-house {--bl-face:#e5ddc9;--bl-letter:#364230;--bl-metal:#746037;--bl-radius:9px;--bl-button-radius:11px}
-[data-building-style="terracotta"] .brio-house {--bl-face:#874c39;--bl-metal:#f6c4a1;--bl-radius:13px 13px 6px 6px;--bl-button-radius:12px}
-[data-building-style="glasshouse"] .brio-house {--bl-face:#335752;--bl-metal:#b6e2d2;--bl-radius:12px;--bl-finish:linear-gradient(120deg,#effff92b,transparent 46%,#d9ffef18 80%,transparent)}
-[data-building-style="storybook"] .brio-house {--bl-face:#f2dcb6;--bl-letter:#5d3727;--bl-metal:#92542f;--bl-radius:21px 12px 19px 12px;--bl-button-radius:17px 11px 17px 11px}
-[data-building-style="clay"] .brio-house {--bl-face:#b9d8c2;--bl-letter:#264b3a;--bl-metal:#536e41;--bl-radius:23px;--bl-button-radius:18px;--bl-finish:linear-gradient(165deg,#ffffff52,transparent 60%,#58795f23)}
-[data-building-style="seongsu"] .brio-house {--bl-face:#6c392e;--bl-metal:#dda87c;--bl-radius:5px;--bl-button-radius:7px}
-[data-building-style="hannam"] .brio-house {--bl-face:#dfdece;--bl-letter:#424735;--bl-metal:#766947;--bl-radius:18px 6px 18px 6px;--bl-button-radius:16px 6px}
-[data-building-style="yeonnam"] .brio-house {--bl-face:#1e454d;--bl-metal:#ffd18e;--bl-radius:10px;--bl-button-radius:12px;--bl-finish:linear-gradient(115deg,#bdd1bc16,transparent 56%,#0c28374d)}
+[data-building-style="garden"] :is(.brio-house,.brio-floor,.bl-dock) {--bl-face:#3e604a;--bl-metal:#d3e3a7;--bl-radius:20px 20px 10px 10px}
+[data-building-style="brick"] :is(.brio-house,.brio-floor,.bl-dock) {--bl-face:#793f32;--bl-metal:#ebbd82;--bl-radius:8px;--bl-button-radius:9px}
+[data-building-style="timber"] :is(.brio-house,.brio-floor,.bl-dock) {--bl-face:#624b38;--bl-metal:#e8c999;--bl-radius:10px;--bl-button-radius:12px;--bl-finish:repeating-linear-gradient(2deg,transparent 0 5px,#ffdcab0c 6px,transparent 8px)}
+[data-building-style="evening"] :is(.brio-house,.brio-floor,.bl-dock) {--bl-face:#223b46;--bl-metal:#f5cb87;--bl-radius:16px}
+[data-building-style="limestone"] :is(.brio-house,.brio-floor,.bl-dock) {--bl-face:#e5ddc9;--bl-letter:#364230;--bl-metal:#746037;--bl-radius:9px;--bl-button-radius:11px}
+[data-building-style="terracotta"] :is(.brio-house,.brio-floor,.bl-dock) {--bl-face:#874c39;--bl-metal:#f6c4a1;--bl-radius:13px 13px 6px 6px;--bl-button-radius:12px}
+[data-building-style="glasshouse"] :is(.brio-house,.brio-floor,.bl-dock) {--bl-face:#335752;--bl-metal:#b6e2d2;--bl-radius:12px;--bl-finish:linear-gradient(120deg,#effff92b,transparent 46%,#d9ffef18 80%,transparent)}
+[data-building-style="storybook"] :is(.brio-house,.brio-floor,.bl-dock) {--bl-face:#f2dcb6;--bl-letter:#5d3727;--bl-metal:#92542f;--bl-radius:21px 12px 19px 12px;--bl-button-radius:17px 11px 17px 11px}
+[data-building-style="clay"] :is(.brio-house,.brio-floor,.bl-dock) {--bl-face:#b9d8c2;--bl-letter:#264b3a;--bl-metal:#536e41;--bl-radius:23px;--bl-button-radius:18px;--bl-finish:linear-gradient(165deg,#ffffff52,transparent 60%,#58795f23)}
+[data-building-style="seongsu"] :is(.brio-house,.brio-floor,.bl-dock) {--bl-face:#6c392e;--bl-metal:#dda87c;--bl-radius:5px;--bl-button-radius:7px}
+[data-building-style="hannam"] :is(.brio-house,.brio-floor,.bl-dock) {--bl-face:#dfdece;--bl-letter:#424735;--bl-metal:#766947;--bl-radius:18px 6px 18px 6px;--bl-button-radius:16px 6px}
+[data-building-style="yeonnam"] :is(.brio-house,.brio-floor,.bl-dock) {--bl-face:#1e454d;--bl-metal:#ffd18e;--bl-radius:10px;--bl-button-radius:12px;--bl-finish:linear-gradient(115deg,#bdd1bc16,transparent 56%,#0c28374d)}
 
 .bl-card button,.bl-fab,.bl-sheet button {font:inherit;cursor:pointer}
 .bl-card svg,.bl-fab svg {flex:none}
@@ -84,13 +84,13 @@
   border-radius:50%;
   background:var(--bl-metal);
 }
-.bl-x {
+.bl-card .bl-x,.bl-sheet-box .bl-x {
   display:grid;place-items:center;
   width:36px;height:36px;
   border:0;border-radius:50%;
   color:var(--bl-ink);background:var(--bl-tint);
 }
-.bl-panel-close {position:absolute;top:10px;right:10px;width:34px;height:34px;background:#19231ed9;color:white;border:1px solid #ffffff50}
+.bl-card .bl-panel-close {position:absolute;background:#19231ed9;color:white;border:1px solid #ffffff50}
 .bl-screen {position:relative;flex:none;aspect-ratio:16/9;overflow:hidden;border-radius:var(--bl-radius);background:#192019}
 .bl-screen > img,.bl-screen video {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .bl-shade {position:absolute;inset:0;pointer-events:none}
@@ -135,6 +135,48 @@
 .bl-note p {margin:2px 0 0;font-size:12px;color:var(--bl-text)}
 
 .brio-head-account .bl-fab,.bl-pop {display:none}
+.brio-floor {
+  --bl-floor-edge:clamp(12px,3vw,28px);
+  --bl-floor-bottom:max(12px,env(safe-area-inset-bottom));
+}
+.brio-floor .bl-floor-fab {
+  position:fixed;
+  z-index:24;
+  right:max(var(--bl-floor-edge),env(safe-area-inset-right));
+  bottom:var(--bl-floor-bottom);
+  display:grid;
+  place-items:center;
+  width:48px;
+  height:48px;
+  padding:0;
+  border-radius:50%;
+  color:var(--bl-letter);
+  background:var(--bl-finish),var(--bl-face);
+}
+.bl-floor-fab.is-live::after {
+  content:"";
+  position:absolute;
+  top:1px;
+  right:2px;
+  width:9px;
+  height:9px;
+  border:2px solid var(--bl-surface);
+  border-radius:50%;
+  background:#c64b40;
+}
+.bl-floor-fab[aria-expanded="true"] {outline:2px solid var(--bl-ink);outline-offset:3px}
+.brio-floor .bl-floor-pop:not([hidden]) {
+  position:fixed;
+  z-index:24;
+  top:auto;
+  right:max(var(--bl-floor-edge),env(safe-area-inset-right));
+  bottom:calc(var(--bl-floor-bottom) + 58px);
+  display:block;
+  width:min(236px,42dvh,calc(100vw - 2 * var(--bl-floor-edge)));
+  animation:bl-in .18s ease-out;
+}
+.brio-floor .bl-panel {max-height:calc(100dvh - var(--bl-floor-bottom) - 68px)}
+.brio-floor .bl-panel .bl-title {font-size:14px}
 .brio-head-cart {position:relative;justify-content:center;width:44px}
 .brio-head-cart .qty-badge {
   position:absolute;top:1px;right:0;min-width:16px;height:16px;padding:0 3px;
@@ -165,7 +207,7 @@
   text-shadow:0 1px 3px #0009;
 }
 .bl-card .bl-title {font-size:clamp(13px,1.05vw,16px);line-height:1.35;text-wrap:pretty;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.bl-card .bl-mute {top:8px;right:8px;bottom:auto;width:32px;height:32px}
+.bl-card .bl-mute {top:8px;right:8px;bottom:auto;width:32px;height:32px;background:#17201cda;color:white;border:1px solid #ffffff59}
 .bl-panel .bl-mute {right:48px}
 .bl-card .bl-panel-close {z-index:2;top:8px;right:8px;width:32px;height:32px}
 .bl-card .bl-ambient {filter:blur(12px) brightness(.48);transform:scale(1.12)}
@@ -372,6 +414,48 @@
   color: #8a8775;
 }
 
+/* 서브 페이지: 층 화면과 같은 라이브 버튼·미니 플레이어를 문의하기 버튼 위에 둔다. */
+.bl-dock .float-actions {gap:10px;justify-items:end}
+.bl-dock .float-actions .bl-floor-fab {
+  position:relative;
+  display:grid;
+  place-items:center;
+  width:48px;
+  height:48px;
+  padding:0;
+  border-radius:50%;
+  color:var(--bl-letter);
+  background:var(--bl-finish),var(--bl-face);
+  pointer-events:auto;
+  text-decoration:none;
+}
+.bl-dock .float-actions .float-action.contact {
+  position:relative;
+  width:48px;
+  height:48px;
+  gap:0;
+  border:1px solid color-mix(in srgb,var(--bl-face) 42%,var(--bl-rule));
+  border-radius:50%;
+  background:var(--bl-surface);
+  color:var(--bl-ink);
+  box-shadow:0 3px 8px #241b1010,0 12px 32px -16px #241b1060;
+}
+.bl-dock .float-actions .float-action.contact:hover {background:var(--bl-tint)}
+.bl-dock .float-action.contact svg {width:20px;height:20px}
+.bl-dock .float-action.contact span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.bl-dock .float-actions .bl-floor-pop:not([hidden]) {
+  position:absolute;
+  top:auto;
+  right:0;
+  bottom:calc(100% + 10px);
+  display:block;
+  width:min(236px,42dvh,calc(100vw - 40px));
+  pointer-events:auto;
+  animation:bl-in .18s ease-out;
+}
+.bl-dock .bl-panel {max-height:calc(100dvh - 230px)}
+.bl-dock .bl-panel .bl-title {font-size:14px}
+
 @media (prefers-reduced-motion:reduce) {
-  .bl-sheet-box {animation:none}
+  .bl-sheet-box,:is(.brio-floor,.bl-dock) .bl-floor-pop:not([hidden]) {animation:none}
 }

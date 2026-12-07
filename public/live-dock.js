@@ -158,7 +158,7 @@ export function syncLiveDock() {
   const data = ctx.data();
   const part = ctx.part();
   const b = pick(data);
-  const allowed = b && data && !data.gate && SHOW_ON.has(part) && !(data.user && ["owner", "admin"].includes(data.user.role) && part === "ops");
+  const allowed = b && data && !data.gate && SHOW_ON.has(part) && !document.querySelector("#app .brio-floor, #app .bl-dock");
   if (!allowed) {
     if (host && !host.hidden) {
       host.hidden = true;
