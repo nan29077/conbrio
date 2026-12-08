@@ -1,7 +1,7 @@
 import { requestKey } from "./request-key.js";
 import { pickerTools, livePickerNote } from "./live-picker.js";
 const sections = {
-  home: ["운영 홈", "grid"],
+  home: ["대시보드", "grid"],
   members: ["회원 관리", "users"],
   products: ["상품 관리", "bag"],
   orders: ["주문 · 픽업", "receipt"],
@@ -363,6 +363,9 @@ export async function renderOps(root, data, helpers) {
     Object.hasOwn(sections, sectionKey) && canOpenSection(sectionKey)
       ? sectionKey
       : "home";
+  // 권한 없는 메뉴 주소로 들어오면 화면과 주소를 대시보드로 맞춘다(서버 권한은 따로 검사한다).
+  if (sectionKey !== current && location.hash.startsWith("#ops/"))
+    history.replaceState(null, "", location.pathname + location.search + "#ops/home");
   const branch = admin ? "콘브리오 본사" : own?.name || "내 픽업점";
   const roleLabel = admin ? "최고관리자" : "가맹점주";
   const accountSummary = `<section class="op-sidebar-account" aria-label="로그인한 운영 계정">
@@ -375,7 +378,8 @@ export async function renderOps(root, data, helpers) {
       const [title, symbol] = sections[key];
       return `<button type="button" data-do="navigate" data-id="${key}"${key === current ? ' aria-current="page"' : ""}>${icon(symbol)}${text(title)}</button>`;
     }).join("");
-    return `<details class="op-nav-group"${keys.includes(current) ? " open" : ""}><summary>${text(heading)}</summary><div class="op-nav">${links}</div></details>`;
+    const title = admin && heading === "매장 운영" ? "운영 현황" : heading;
+    return `<details class="op-nav-group"${keys.includes(current) ? " open" : ""}><summary>${text(title)}</summary><div class="op-nav">${links}</div></details>`;
   }).join("");
   root.innerHTML =
     '<div class="ops"><div class="op-layout"><button class="op-veil" type="button" data-do="drawer" aria-label="메뉴 닫기"></button><aside class="op-side" id="operations-navigation"><div class="op-sidehead"><a class="op-brand" href="/" aria-label="콘브리오 홈"><img alt="콘브리오 CON BRIO" src="/media/wordmark.webp"></a><button type="button" class="op-side-close" data-do="drawer" aria-label="운영 메뉴 닫기" aria-controls="operations-navigation">' +
@@ -1061,6 +1065,18 @@ export async function renderOps(root, data, helpers) {
       );
     }
   }
+  // 편성 점검: 방송일이 지난 예정 회차(고객 화면에서 숨김)와 오래 켜 둔 생방송을 본사에 알린다.
+  function showAlert(show) {
+    const start = Date.parse(show.start);
+    if (!Number.isFinite(start)) return "";
+    const kstDay = (t) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
+    if (["scheduled", "rehearsal"].includes(show.state) && kstDay(start) < kstDay(Date.now()))
+      return mark("방송일 지남 · 고객 화면 숨김", "warn");
+    const hours = Math.floor((Date.now() - start) / 3600000);
+    if (["live", "paused"].includes(show.state) && hours >= 6)
+      return mark((hours >= 48 ? Math.floor(hours / 24) + "일" : hours + "시간") + "째 방송 중 · 종료 확인", "warn");
+    return "";
+  }
   function broadcastList(actions) {
     return table(
       [
@@ -1076,7 +1092,7 @@ export async function renderOps(root, data, helpers) {
         text(time(b.start)),
         text((b.productIds || []).map(productName).join(", ")),
         text((b.storeIds || []).map(storeName).join(", ")),
-        mark(label(b.state), b.state === "live" ? "warn" : ""),
+        mark(label(b.state), b.state === "live" ? "warn" : "") + showAlert(b),
         ...(actions ? [button("show", "방송 관리", b.id)] : []),
       ]),
     );
@@ -1087,7 +1103,7 @@ export async function renderOps(root, data, helpers) {
       const href = "/?broadcast=" + encodeURIComponent(show.id);
       return `<article class="op-studio-record ${show.state === "live" ? "is-live" : ""}">
         <div class="op-studio-head"><img src="${text(thumbnail)}" alt="" loading="lazy">
-          <div>${mark(label(show.state), show.state === "live" ? "warn" : "")}<h3>${text(show.title)}</h3><p>${text(time(show.start))} · ${show.provider === "ivs" ? "AWS IVS" : "시연 영상"}</p></div>
+          <div>${mark(label(show.state), show.state === "live" ? "warn" : "")}${showAlert(show)}<h3>${text(show.title)}</h3><p>${text(time(show.start))} · ${show.provider === "ivs" ? "AWS IVS" : "시연 영상"}</p></div>
         </div>
         <ul>${(show.productIds || []).map((id) => {
           const offer = (show.offers || []).find((row) => same(row.productId, id));
@@ -2697,7 +2713,7 @@ export async function renderOps(root, data, helpers) {
           error(trigger, "로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.");
           return;
         }
-        location.hash = "#home";
+        location.hash = "#entry"; // 구매자 로그아웃과 같이 메인(건물) 화면으로
         await helpers.refresh();
         helpers.toast("로그아웃했습니다.");
         return;

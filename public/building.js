@@ -156,6 +156,7 @@ export function buildingFloor(id, content="", style="classic") {
     ${questions[id].map(([question, answer]) => `<details><summary>${question}</summary><p>${answer}</p></details>`).join("")}
   </section>` : "";
   return `<div class="shop brio-floor room-${id}"><header class="brio-mast">${menuButton()}${wordmark}<a class="brio-bag" href="#cart">장바구니</a></header>
+    <nav class="brio-mast-floors" aria-label="층 바로가기">${floorLinks(id)}</nav>
     <div class="brio-floor-inner">
       <section class="brio-opening">
         <div class="brio-heading"><span>${f.code} · ${f.room}</span><h1>${f.title}</h1><p>${f.lead}</p><div class="brio-actions">${links}</div></div>

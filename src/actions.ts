@@ -20,7 +20,7 @@ import {
   guessKind,
   type Row,
 } from "./db.ts";
-import { ensure, str, integer, dateValue, datetime, scoped, liveTitle, ALL_STORES } from "./model.ts";
+import { AppError, ensure, str, integer, dateValue, datetime, scoped, liveTitle, ALL_STORES } from "./model.ts";
 import { buy, procure, receive, fulfill, refund } from "./commerce.ts";
 import { campaign, retry } from "./messages.ts";
 import { storeTalk } from "./store-talk.ts";
@@ -64,6 +64,10 @@ export function getUser(token: string) {
     Date.now(),
   );
 }
+// 아이디별 연속 로그인 실패 제한: 10분 안에 5번 틀리면 10분간 막는다(서버 메모리, 재시작 시 초기화).
+const SIGNIN_LIMIT = 5,
+  SIGNIN_LOCK_MS = 10 * 60 * 1000;
+const signinFailures = new Map<string, { count: number; since: number }>();
 export function authorize(
   b: Row,
   oldToken: string,
@@ -93,17 +97,24 @@ export function authorize(
       username,
     );
     if (b.action === "signin") {
+      const tries = signinFailures.get(username);
+      ensure(
+        !tries || tries.count < SIGNIN_LIMIT || Date.now() - tries.since > SIGNIN_LOCK_MS,
+        "로그인 시도가 많아 10분 동안 잠시 막았습니다. 잠시 후 다시 시도하거나 비밀번호를 확인해 주세요.",
+        429,
+      );
       const hash = scryptSync(
         b.password,
         credential?.salt || "conbrio-local-account",
         64,
       );
-      ensure(
-        credential &&
-          timingSafeEqual(hash, Buffer.from(credential.hash, "hex")),
-        "아이디 또는 비밀번호를 확인해 주세요.",
-        401,
-      );
+      if (!credential || !timingSafeEqual(hash, Buffer.from(credential.hash, "hex"))) {
+        const prev = signinFailures.get(username);
+        const fresh = !prev || Date.now() - prev.since > SIGNIN_LOCK_MS;
+        signinFailures.set(username, { count: fresh ? 1 : prev.count + 1, since: fresh ? Date.now() : prev.since });
+        throw new AppError(401, "아이디 또는 비밀번호를 확인해 주세요.");
+      }
+      signinFailures.delete(username);
       uid = credential.userId;
     } else {
       ensure(!credential, "이미 사용 중인 아이디입니다.", 409);

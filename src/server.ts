@@ -87,16 +87,17 @@ async function body(req: IncomingMessage) {
     ensure(size <= 950000, "파일이 너무 큽니다.", 413);
     parts.push(p);
   }
+  let b;
   try {
-    const b = JSON.parse(Buffer.concat(parts).toString());
-    ensure(
-      b && typeof b === "object" && !Array.isArray(b),
-      "입력 형식을 확인해 주세요.",
-    );
-    return b;
+    b = JSON.parse(Buffer.concat(parts).toString());
   } catch {
-    throw new AppError(400, "JSON 입력을 확인해 주세요.");
+    throw new AppError(400, "요청 내용을 읽지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.");
   }
+  ensure(
+    b && typeof b === "object" && !Array.isArray(b),
+    "입력 형식을 확인해 주세요.",
+  );
+  return b;
 }
 function previewOrigin(req: IncomingMessage) {
   const forwardedHost = req.headers.host;
@@ -126,6 +127,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       }),
     );
     res.setHeader("X-Content-Type-Options", "nosniff");
+    // 다른 사이트가 콘브리오 화면을 iframe으로 감싸 클릭을 가로채지 못하게 한다(같은 출처만 허용).
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     if (mobile) {
       ensure(

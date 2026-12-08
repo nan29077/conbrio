@@ -286,7 +286,7 @@ function shell(body) {
     const label = route === "login/register" ? "회원가입 양식" : "로그인 양식";
     return `<div class="shop account-view"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<button class="account-jump" type="button" data-shop="account-fields">${label} ↓</button></div></header><div class="wrap main-area">${body}</div></div>`;
   }
-  const pickupControl = mallId || active==="mall-stores" ? "" : `<button class="place" type="button" data-shop="stores" aria-label="내 픽업점 선택">${icon("pin",16)}<span>${esc(store().name || "픽업점 선택")}</span>${icon("down",13)}</button>`;
+  const pickupControl = mallId || active==="mall-stores" ? "" : `<button class="place" type="button" data-shop="stores" aria-label="내 픽업점 선택">${icon("pin",16)}<span>${placeName(store().name || "픽업점 선택")}</span>${icon("down",13)}</button>`;
   return `<div class="shop"><header class="site-head"><div class="wrap head-row">${menuButton()}${brand()}<nav class="desk-nav" aria-label="주요 메뉴">${nav(active)}</nav><div class="head-acts">${pickupControl}<button class="ib" data-shop="search" aria-label="상품 검색">${icon("search")}</button>${data.user ? `<a class="ib" href="#inbox" aria-label="알림함 ${unread()}개 새 알림">${icon("bell")}${unread() ? `<span class="qty-badge">${unread()}</span>` : ""}</a>` : ""}${bagLink("ib")}<a class="ib account" href="#my" aria-label="마이페이지">${icon("user")}</a></div></div></header><div class="${pagePart() === "home" ? "home-sections" : "wrap main-area"}">${body}</div><footer class="footer"><div class="wrap foot-inner"><div>${brand()}<p>${esc(data.brand.slogan || "함께 담고, 동네에서 만나요.")}</p></div><div>${esc(store().name)} · ${esc(store().hours || "수령 시간은 점포별 안내")}<br><a href="#help">고객센터 · 자주 묻는 질문</a> · <button class="text-link" data-shop="ticket">1:1 문의</button> · <button class="text-link" data-shop="share">콘브리오 공유하기</button><br><a href="#entry">건물 전체 보기</a> · <a href="#franchise">가맹점 안내</a> · <a href="#terms">이용약관</a> · <a href="#privacy"><strong>개인정보처리방침</strong></a></div></div></footer><div class="mobile-dock${mallId ? " mall-navigation" : ""}">${mallId ? `<aside class="float-actions mall-float" aria-label="본사 라이브"></aside>` : floatingActions()}<nav class="bottom-nav" aria-label="모바일 메뉴">${nav(active, true)}</nav></div></div>`;
 }
 function page(title, lead, body, narrow = false) {
@@ -296,6 +296,11 @@ const btn = (label, act, attrs = "", primary = false) =>
   `<button type="button" class="btn${primary ? " primary" : ""}" data-shop="${act}" ${attrs}>${label}</button>`;
 const link = (label, hash, primary = false) =>
   `<a class="btn${primary ? " primary" : ""}" href="#${esc(hash)}">${label}</a>`;
+// 좁은 휴대폰 화면에서는 지역명(앞 단어)을 숨기고 점포명만 보이도록 나눈다. 예: 운정 산내점 → 산내점
+const placeName = (name) => {
+  const cut = String(name).lastIndexOf(" ");
+  return cut > 0 ? `<i class="place-pre">${esc(name.slice(0, cut + 1))}</i>${esc(name.slice(cut + 1))}` : esc(name);
+};
 const more = (label, hash) =>
   `<a class="more" href="#${esc(hash)}">${esc(label)}${icon("chevron", 16)}</a>`;
 const sectionTop = (title, sub = "", tail = "") =>
@@ -1073,6 +1078,7 @@ function loginPage(mode) {
       <nav class="account-roles" aria-label="로그인 유형"><a href="#login" ${!owner ? 'aria-current="page"' : ""}>구매자</a><a href="#login/owner" ${owner ? 'aria-current="page"' : ""}>가맹점주</a></nav>
       <h1 id="login-title" tabindex="-1">${title}</h1>
       <p class="meta">${owner ? "가맹점 운영, 주문과 픽업을 관리하세요." : "주문 내역과 픽업 일정을 확인하세요."}</p>
+      ${data.user ? `<p class="account-signed" role="status">이미 <strong>${esc(data.user.name)}</strong> 님으로 로그인되어 있어요. <a href="#${data.user.role === "customer" ? "my" : "ops"}">${data.user.role === "customer" ? "마이페이지" : "운영 화면"}로 가기</a><button type="button" data-shop="logout">로그아웃</button></p>` : ""}
       ${test}
       ${social}
       ${data.demo || owner ? accountForm(register) : ""}

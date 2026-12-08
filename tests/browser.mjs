@@ -872,7 +872,7 @@ try {
     assert.equal((await (await p.request.get(f.base+"/api/state")).json()).user.role,role);
     assert.match(p.url(), /#ops\/home$/);
     await logout.click();
-    await p.waitForURL("**/#home");
+    await p.waitForURL("**/#entry");
     assert.equal((await (await p.request.get(f.base+"/api/state")).json()).user,null);
     await ctx.close();
   }

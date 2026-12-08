@@ -707,7 +707,10 @@ html:has(.nav-drawer[open]) {
     gap: 1px;
   }
   .shop .place span {
-    max-width: 54px;
+    max-width: 64px;
+  }
+  .shop .place .place-pre {
+    display: none;
   }
 }
 @media (max-height: 650px) {

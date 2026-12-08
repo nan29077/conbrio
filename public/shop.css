@@ -1488,3 +1488,21 @@ summary:focus-visible {
 @media (max-width:830px) {
   .shop .info-quick {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+.shop .place .place-pre {
+  font-style: normal;
+}
+/* 휴대폰: 글자 링크의 누르는 영역을 넓힌다(보이는 글자 크기는 그대로). */
+@media (max-width: 760px) {
+  .shop .foot-inner a,
+  .shop .foot-inner .text-link {
+    display: inline-block;
+    padding-block: 7px;
+  }
+  .shop .more {
+    min-height: 36px;
+  }
+  .shop .product .content > a {
+    display: inline-block;
+    padding-block: 4px;
+  }
+}

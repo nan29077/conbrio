@@ -86,6 +86,12 @@ export function broadcasts() {
     } as Row;
   });
 }
+/** 방송 예정·리허설인데 한국 날짜로 방송일이 이미 지난 회차. 고객 화면에서는 빼고 본사 관리에서만 표시한다. */
+export function staleSchedule(b: Row) {
+  if (!["scheduled", "rehearsal"].includes(String(b.state))) return false;
+  const t = Date.parse(String(b.start));
+  return Number.isFinite(t) && new Date(t + 9 * 3600000).toISOString().slice(0, 10) < day(0);
+}
 /** 라이브 제목: 방송일의 날짜와 요일(예: 12월 5일 토요일). 같은 날 회차가 더 있으면 회차 번호를 붙인다. */
 export function liveTitle(start: string, exceptId = "") {
   const kst = (iso: string) => new Date(Date.parse(iso) + 9 * 3600000);
@@ -475,10 +481,11 @@ export function state(
               .filter(
                 (b) =>
                   b.storeIds.includes(ops ? user!.storeId : sid) &&
-                  b.state !== "rehearsal",
+                  b.state !== "rehearsal" &&
+                  !staleSchedule(b),
               )
               .map((b) => watchView(b, !!user)),
-    showcase: showcase(shows, user),
+    showcase: showcase(shows.filter((b) => !staleSchedule(b)), user),
     orders: user ? orderList("o.userId=?", user.id) : [],
     refunds,
     tickets: user ? rows("SELECT * FROM tickets WHERE userId=?", user.id) : [],

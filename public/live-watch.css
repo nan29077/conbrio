@@ -55,8 +55,21 @@ body:has(.watch) {
   background: #ffffff17;
   color: #fff;
 }
+/* 선택 표시: 둥근 버튼 안쪽에 그리면 왼쪽만 휘어 보이므로 레일 가장자리에 짧은 막대로 분리 */
 .watch .w-icon[aria-pressed="true"] {
-  box-shadow: inset 3px 0 0 var(--w-amber);
+  background: #e2a43a1f;
+  color: #f3c776;
+}
+.watch .w-icon[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -10px;
+  width: 3px;
+  height: 20px;
+  border-radius: 0 3px 3px 0;
+  background: var(--w-amber);
+  transform: translateY(-50%);
 }
 .watch .w-icon em,
 .watch .w-round em {
@@ -694,6 +707,8 @@ body:has(.watch) {
   padding: 22px 12px 8px;
   overflow-y: auto;
   list-style: none;
+  /* 위로 밀려 올라간 채팅이 고정 공지 바로 아래에서 반쯤 잘려 보이지 않도록 윗부분을 흐리게 */
+  mask-image: linear-gradient(transparent, #000 22px);
 }
 .watch .chat-form {
   display: flex;
@@ -814,7 +829,7 @@ body:has(.watch) {
     display: none;
   }
   .watch .w-chat-list {
-    max-height: 30vh;
+    max-height: 24vh;
     padding: 0 12px 6px;
     pointer-events: auto;
     mask-image: linear-gradient(transparent, #000 28%);
@@ -1026,6 +1041,13 @@ body:has(.watch) {
     border: 0;
     background: #0000008c;
     color: #fff;
+  }
+  /* 공지가 길어도 두 줄까지만 보여 방송 화면을 덜 가린다 */
+  .watch .w-pin > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
   }
   .watch .w-chat-list .chat-line strong {
     color: #ffffffcc;

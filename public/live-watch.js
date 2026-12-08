@@ -89,7 +89,7 @@ export function watchMarkup(c) {
   };
 
   const stateBox = !onAir
-    ? `<div class="w-state">${b.state === "scheduled" || b.state === "rehearsal" ? `${svg(ico.clock, 36)}<strong>방송 예정</strong><small>${timeLabel(b.start)}에 시작해요</small>` : `<strong>${b.state === "vod" ? "다시보기" : "방송 종료"}</strong><small>${b.state === "vod" ? "지난 방송을 다시 볼 수 있어요" : "다시보기를 준비하고 있어요"}</small>`}</div>`
+    ? `<div class="w-state">${b.state === "scheduled" || b.state === "rehearsal" ? `${svg(ico.clock, 36)}<strong>방송 예정</strong><small>${Date.parse(b.start) <= Date.now() ? "곧 시작해요. 잠시만 기다려 주세요" : `${timeLabel(b.start)}에 시작해요`}</small>` : `<strong>${b.state === "vod" ? "다시보기" : "방송 종료"}</strong><small>${b.state === "vod" ? "지난 방송을 다시 볼 수 있어요" : "다시보기를 준비하고 있어요"}</small>`}</div>`
     : "";
   const liveTag = isLive
     ? `<span class="w-live"><i></i>LIVE</span><span class="w-viewers" data-live-watching hidden>${svg(ico.eye, 11)}<b>0</b></span>`

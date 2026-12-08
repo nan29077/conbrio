@@ -327,7 +327,7 @@ if (demo && !one("SELECT id FROM stores"))
         start: day(offset) + "T19:00:00+09:00",
         productIds: JSON.stringify(pids),
         storeIds: '["unjeong","garam"]',
-        image: "/media/live.webp",
+        image: "/media/product-" + pids[0] + ".webp",
         video: "/media/sample.mp4",
       });
     }
@@ -411,6 +411,10 @@ if (demo)
   run(
     "INSERT OR IGNORE INTO suppliers(name) SELECT DISTINCT supplier FROM products",
   );
+// 시연 회차 표지를 회차 상품 사진으로 맞춘다(예전 DB는 세 회차가 같은 감귤 사진을 썼다). 본사가 바꾼 표지는 건드리지 않는다.
+if (demo)
+  for (const [bid, pid] of [["today", "1"], ["citrus", "2"], ["archive", "4"]])
+    run("UPDATE broadcasts SET image=? WHERE id=? AND image='/media/live.webp'", "/media/product-" + pid + ".webp", bid);
 if (demo && !one("SELECT id FROM products WHERE id='previous-citrus'"))
   atomic(() => {
     insert("products", {
