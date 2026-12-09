@@ -216,7 +216,7 @@ html[data-building-style="yeonnam"] {--brio-forest:#24464d;--brio-cream:#e8efee;
   }
   .brio-intro-copy {display:flow-root;position:relative;isolation:isolate;flex:none;text-align:center;text-shadow:0 1px 2px var(--brio-surface)}
   .brio-intro-copy::before {content:"";position:absolute;z-index:-1;pointer-events:none;inset:-28% -10%;background:radial-gradient(ellipse,var(--brio-surface) 32%,transparent 73%)}
-  .brio-intro-copy h1 {max-height:27vh;overflow:auto;font-size:clamp(27px,min(2.65vw,5.1vh),43px);line-height:1.16;text-wrap:balance}
+  .brio-intro-copy h1 {font-size:clamp(27px,min(2.65vw,5.1vh),43px);line-height:1.16;text-wrap:balance}
   .brio-intro-copy p {margin:8px 0 0;font-size:clamp(13px,1.07vw,16px);line-height:1.55;color:var(--brio-text)}
   .brio-lobby::before {
     content:"";

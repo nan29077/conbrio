@@ -237,7 +237,7 @@
   .bl-pc .bl-screen {aspect-ratio:10/11}
 }
 @media (min-width:831px) and (max-height:620px) {
-  .brio-lobby .brio-intro {gap:9px;overflow-y:auto}
+  .brio-lobby .brio-intro {gap:9px;overflow-y:auto;scrollbar-width:none}
   .brio-intro-copy h1 {font-size:clamp(24px,5.3vh,32px)}
   .brio-intro-copy p {margin-top:4px;font-size:12px}
   .bl-pc {flex:none;border-radius:13px}
