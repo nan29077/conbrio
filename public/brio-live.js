@@ -21,7 +21,9 @@ const ico = {
   signal: '<path d="M5.5 5a10 10 0 0 0 0 14m13-14a10 10 0 0 1 0 14M8 8a5.5 5.5 0 0 0 0 8m8-8a5.5 5.5 0 0 1 0 8"/><path d="m10.5 9.5 4 2.5-4 2.5Z" fill="currentColor" stroke-width="1.3"/>',
 };
 
-const label = (b) => (b.state === "live" ? "LIVE" : b.state === "paused" ? "잠시 멈춤" : b.state === "vod" ? "다시보기" : "방송 예정");
+// 예정 시각이 지났는데 아직 시작 전이면 "방송 예정" 대신 곧 시작한다고 알린다.
+const late = (b) => ["scheduled", "rehearsal"].includes(b.state) && Date.parse(b.start) <= Date.now();
+const label = (b) => (b.state === "live" ? "LIVE" : b.state === "paused" ? "잠시 멈춤" : b.state === "vod" ? "다시보기" : late(b) ? "곧 시작" : "방송 예정");
 const openLabel = (b) => ({live:"라이브 보기", paused:"방송 확인", vod:"다시보기", scheduled:"방송 예정"}[b.state] || "방송 보기");
 
 function screen(b, c, playNow) {
@@ -41,7 +43,7 @@ function screen(b, c, playNow) {
   } else if (playing) {
     controls = `<button type="button" class="bl-mute" data-bl="mute" aria-label="소리 켜기">${svg(ico.mute, 17)}</button>`;
   } else if (["scheduled", "rehearsal"].includes(b.state)) {
-    controls = `<div class="bl-wait">${svg(ico.clock, 16)}<span>${esc(c.timeLabel(b.start))} 방송 예정</span></div>`;
+    controls = `<div class="bl-wait">${svg(ico.clock, 16)}<span>${late(b) ? "곧 시작해요" : esc(c.timeLabel(b.start)) + " 방송 예정"}</span></div>`;
   }
   return `<div class="bl-screen${!playing && ["live", "vod"].includes(b.state) ? " is-preview" : ""}">${media}<span class="bl-shade"></span><span class="bl-state${b.state === "live" ? " on" : ""}">${label(b)}</span>${controls}</div>`;
 }

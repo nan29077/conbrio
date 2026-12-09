@@ -37,6 +37,8 @@ export function lobbyMarkup(c) {
   const products = b.productIds.map((id) => data.products.find((p) => p.id === id)).filter(Boolean);
   const subscribed = data.subscriptions.includes(b.id);
   const shop = store();
+  // 점포가 콘브리오몰을 공개했으면 몰로, 아니면 그 점포의 공구 홈으로 보낸다.
+  const mallOpen = !!shop.id && (data.mallStores || []).includes(shop.id);
   const upcoming = data.broadcasts.filter((r) => r.id !== b.id && ["scheduled", "rehearsal"].includes(r.state));
   const playable = canWatch && ["live", "vod"].includes(b.state);
 
@@ -47,7 +49,7 @@ export function lobbyMarkup(c) {
     : `<img class="lb-poster" src="${poster}" alt="${esc(b.title)} 방송 화면">`;
   const stateChip = isLive
     ? '<span class="lb-live"><i></i>LIVE</span>'
-    : `<span class="lb-tag">${esc(stateName[b.state] || "")}</span>`;
+    : `<span class="lb-tag">${esc(["scheduled", "rehearsal"].includes(b.state) && Date.parse(b.start) <= Date.now() ? "곧 시작" : stateName[b.state] || "")}</span>`;
   const watchLabel = isLive ? "지금 시청하기" : b.state === "paused" ? "방송 화면 보기" : b.state === "vod" ? "다시보기" : "방송 화면 보기";
   const alarm = (r, cls = "lb-alarm") => {
     const on = data.subscriptions.includes(r.id);
@@ -137,7 +139,7 @@ export function lobbyMarkup(c) {
     ${intro}
     ${schedule}
     <div class="lb-foot-space"></div>
-    <a class="lb-mall" href="#home">${svg(ico.store, 18)}<span>(${esc(shop.name || "가맹점")}) 콘브리오몰 바로가기</span>${svg(ico.chevron, 16)}</a>
+    <a class="lb-mall" href="${mallOpen ? `/?mall=${encodeURIComponent(shop.id)}` : "#home"}">${svg(ico.store, 18)}<span>(${esc(shop.name || "가맹점")}) ${mallOpen ? "콘브리오몰" : "공구 홈"} 바로가기</span>${svg(ico.chevron, 16)}</a>
   </div>
   ${benefits}
   ${login}

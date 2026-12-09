@@ -744,8 +744,16 @@ html:has(.nav-drawer[open]) {
   font-size: 14px;
 }
 .partner-inquiry .inquiry-agree input {
-  width: auto;
-  margin-top: 4px;
+  /* 모바일에서도 누르기 쉬운 크기로 둔다 */
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin-top: 0;
+  accent-color: #556a36;
+}
+.partner-inquiry .inquiry-agree {
+  cursor: pointer;
+  line-height: 1.55;
 }
 .partner-inquiry .inquiry-agree a {
   color: #d3e3bc;
@@ -852,7 +860,8 @@ html:has(.nav-drawer[open]) {
   .slide-copy {
     grid-column: 1;
     grid-row: 2;
-    padding-right: 34px;
+    /* 오른쪽 점 표시(약 34px)와 본문·구분선이 겹치지 않도록 간격을 둔다 */
+    padding-right: 46px;
   }
   .page-dots {
     top: auto;

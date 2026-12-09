@@ -30,6 +30,27 @@ test("방송일이 지난 예정 회차는 고객 화면에서 빠지고 본사 
   assert(hq.broadcasts.some((b) => b.id === "today" && b.state === "scheduled"));
 });
 
+test("예정 시각이 막 지난 회차는 남기고, 6시간 넘게 시작하지 않은 회차는 고객 화면에서 뺀다", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "conbrio-review-"));
+  const file = join(dir, "late.sqlite");
+  const f = await fixture({ CONBRIO_DB: file });
+  t.after(async () => {
+    await f.close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 4 });
+  });
+  const buyer = f.client(), admin = f.client();
+  await buyer.act("login", { role: "customer" });
+  await admin.act("login", { role: "admin" });
+  const db = new DatabaseSync(file);
+  const setStart = (ms) => db.prepare("UPDATE broadcasts SET start=? WHERE id='today'").run(new Date(Date.now() - ms).toISOString());
+  setStart(60 * 1000);
+  assert((await buyer.state()).broadcasts.some((b) => b.id === "today"));
+  setStart(7 * 3600000);
+  db.close();
+  assert(!(await buyer.state()).broadcasts.some((b) => b.id === "today"));
+  assert((await admin.state()).broadcasts.some((b) => b.id === "today"));
+});
+
 test("시연 회차 표지는 회차 상품 사진을 쓴다", async (t) => {
   const f = await fixture();
   t.after(f.close);

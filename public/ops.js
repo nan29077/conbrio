@@ -114,6 +114,9 @@ const messageTemplates = {
     "주문하신 상품의 수령 기한을 확인하고 픽업 시간에 방문해 주세요.",
   ],
 };
+// 결제 건 ID(order-<UUID>)는 화면에서 앞 8자리만 대문자로 보여 준다. 검색·CSV에는 전체 ID가 남는다.
+const orderNo = (id) =>
+  String(id ?? "").replace(/^order-([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, (_, head) => head.toUpperCase());
 const text = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -420,7 +423,7 @@ export async function renderOps(root, data, helpers) {
         weekday: "short",
       }),
     ) +
-    '</span></header><div class="op-view"></div><p class="op-feedback op-global-error" role="alert"></p></div></div></div><dialog class="op-dialog" aria-labelledby="ops-dialog-title"></dialog></div>';
+    '</span></header><div class="op-view" data-section="' + current + '"></div><p class="op-feedback op-global-error" role="alert"></p></div></div></div><dialog class="op-dialog" aria-labelledby="ops-dialog-title"></dialog></div>';
   const scope = root.querySelector(".ops");
   const view = scope.querySelector(".op-view"),
     dlg = scope.querySelector("dialog");
@@ -444,7 +447,8 @@ export async function renderOps(root, data, helpers) {
       mall: storeId,
       ...(published ? {} : { preview: "1" }),
     });
-    return `<a class="op-btn primary" href="${text(url)}" target="_blank" rel="noopener">내 콘브리오몰 바로가기</a>`;
+    // 공개 전에는 점주 전용 미리보기로 열리므로 버튼 이름도 미리보기로 맞춘다.
+    return `<a class="op-btn primary" href="${text(url)}" target="_blank" rel="noopener">내 콘브리오몰 ${published ? "바로가기" : "미리보기"}</a>`;
   }
   function drawHome() {
     const paidOrders = orders.filter((o) => o.status !== "refunded");
@@ -797,7 +801,7 @@ export async function renderOps(root, data, helpers) {
         "상세",
       ],
       list.map((o) => [
-        text(o.id),
+        '<span title="' + text(o.id) + '">' + text(orderNo(o.id)) + "</span>",
         text(o.customer),
         text(storeName(o.storeId)) + "<br>" + text(date(o.date)),
         text((o.items || []).map((i) => i.name + " ×" + i.quantity).join(", ")),
@@ -891,7 +895,7 @@ export async function renderOps(root, data, helpers) {
             (!s || o.status === s) &&
             (!q ||
               [o.id, o.customer, o.code, storeName(o.storeId)].some((v) =>
-                String(v ?? "").includes(q),
+                String(v ?? "").toLowerCase().includes(q.toLowerCase()),
               )),
         )
         .slice()
@@ -1062,6 +1066,10 @@ export async function renderOps(root, data, helpers) {
     if (["scheduled", "rehearsal"].includes(show.state) && kstDay(start) < kstDay(Date.now()))
       return mark("방송일 지남 · 고객 화면 숨김", "warn");
     const hours = Math.floor((Date.now() - start) / 3600000);
+    if (["scheduled", "rehearsal"].includes(show.state) && hours >= 6)
+      return mark("예정 시각 6시간 지남 · 고객 화면 숨김", "warn");
+    if (["scheduled", "rehearsal"].includes(show.state) && Date.now() >= start)
+      return mark("예정 시각 지남 · 고객에게 '곧 시작' 표시", "warn");
     if (["live", "paused"].includes(show.state) && hours >= 6)
       return mark((hours >= 48 ? Math.floor(hours / 24) + "일" : hours + "시간") + "째 방송 중 · 종료 확인", "warn");
     return "";

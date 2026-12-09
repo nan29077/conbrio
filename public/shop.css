@@ -785,6 +785,16 @@ summary:focus-visible {
   display: flex;
   gap: 8px;
 }
+.shop .search-form input,
+.shop-dialog .search-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.shop .search-form > button,
+.shop-dialog .search-form > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 .shop-dialog .choice {
   display: block;
   width: 100%;

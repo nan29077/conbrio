@@ -256,7 +256,7 @@ if (demo && !one("SELECT id FROM stores"))
     addUser("콘브리오 본사", "admin", "unjeong", false, "direct", "demo-admin");
     addUser("가람 이웃", "customer", "garam", true, "kakao", "demo-garam");
     addUser(
-      "딸기 바구니",
+      "운정 단골",
       "customer",
       "unjeong",
       true,
@@ -454,14 +454,19 @@ if (demo && !one("SELECT id FROM products WHERE id='previous-citrus'"))
         closed: 1,
       });
   });
+// 예전 시연 DB의 회원 이름 "딸기 바구니"는 상품명처럼 보여 주문 목록에서 헷갈리므로 바꾼다(이름을 직접 고친 경우는 그대로 둔다).
+if (demo) {
+  run("UPDATE users SET name='운정 단골' WHERE id='demo-neighbor' AND name='딸기 바구니'");
+  run("UPDATE chats SET name='운정 단골' WHERE userId='demo-neighbor' AND name='딸기 바구니'");
+}
 if (demo && !one("SELECT id FROM chats LIMIT 1"))
   atomic(() => {
     const start = Date.now() - 20 * 60000;
     const lines: [string, string, string, string, string, number][] = [
       ["citrus", "demo-admin", "콘브리오 본사", "/media/mark.svg", "admin", 1],
-      ["citrus", "demo-neighbor", "딸기 바구니", "/media/avatar-7.webp", "customer", 0],
+      ["citrus", "demo-neighbor", "운정 단골", "/media/avatar-7.webp", "customer", 0],
       ["citrus", "demo-garam", "가람 이웃", "/media/avatar-25.webp", "customer", 0],
-      ["citrus", "demo-neighbor", "딸기 바구니", "/media/avatar-7.webp", "customer", 0],
+      ["citrus", "demo-neighbor", "운정 단골", "/media/avatar-7.webp", "customer", 0],
       ["citrus", "demo-admin", "콘브리오 본사", "/media/mark.svg", "admin", 0],
       ["archive", "demo-garam", "가람 이웃", "/media/avatar-25.webp", "customer", 0],
       ["archive", "demo-admin", "콘브리오 본사", "/media/mark.svg", "admin", 0],

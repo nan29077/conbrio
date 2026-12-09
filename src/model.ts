@@ -86,11 +86,13 @@ export function broadcasts() {
     } as Row;
   });
 }
-/** 방송 예정·리허설인데 한국 날짜로 방송일이 이미 지난 회차. 고객 화면에서는 빼고 본사 관리에서만 표시한다. */
+const STALE_START_MS = 6 * 3600000;
+/** 방송 예정·리허설인데 방송일(한국 날짜)이 지났거나 예정 시각에서 6시간 넘게 시작하지 않은 회차. 고객 화면에서는 빼고 본사 관리에서만 표시한다. */
 export function staleSchedule(b: Row) {
   if (!["scheduled", "rehearsal"].includes(String(b.state))) return false;
   const t = Date.parse(String(b.start));
-  return Number.isFinite(t) && new Date(t + 9 * 3600000).toISOString().slice(0, 10) < day(0);
+  if (!Number.isFinite(t)) return false;
+  return new Date(t + 9 * 3600000).toISOString().slice(0, 10) < day(0) || Date.now() - t > STALE_START_MS;
 }
 /** 라이브 제목: 방송일의 날짜와 요일(예: 12월 5일 토요일). 같은 날 회차가 더 있으면 회차 번호를 붙인다. */
 export function liveTitle(start: string, exceptId = "") {

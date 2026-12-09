@@ -65,6 +65,9 @@ function esc(value) {
   );
 }
 const money = (n) => `${Number(n || 0).toLocaleString("ko-KR")}원`;
+// 결제 건 ID(order-<UUID>)는 화면에서 앞 8자리만 대문자로 보여 준다. 검색·CSV에는 전체 ID가 남는다.
+const orderNo = (id) =>
+  String(id ?? "").replace(/^order-([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, (_, head) => head.toUpperCase());
 const dateLabel = (value) => {
   if (!value) return "일정 확인 중";
   const dt = new Date(value.length === 10 ? `${value}T12:00:00+09:00` : value);
@@ -249,6 +252,9 @@ const stateName = {
   rehearsal: "리허설",
   processing: "VOD 준비 중",
 };
+// 예정 시각이 지났는데 아직 시작 전인 회차는 "곧 시작"으로 보여 준다.
+const showState = (b) =>
+  ["scheduled", "rehearsal"].includes(b.state) && Date.parse(b.start) <= Date.now() ? "곧 시작" : stateName[b.state] || "";
 const statusName = {
   paid: "입고 대기",
   ready: "픽업 준비 완료",
@@ -478,7 +484,7 @@ function studioListings() {
   const rows = states.map(([title, statuses]) => {
     const shows = data.broadcasts.filter(b => statuses.includes(b.state) && !(playable && current.id === b.id)).sort((a,b) => title === "지난 방송" ? Date.parse(b.start)-Date.parse(a.start) : Date.parse(a.start)-Date.parse(b.start));
     if (!shows.length) return "";
-    return `<section class="brio-list"><h2>${title}</h2>${shows.map(b=>`<a href="#live/${encodeURIComponent(b.id)}"><img src="${imageUrl(b.image, "/media/live.webp")}" alt="" loading="lazy"><div><small>${esc(stateName[b.state] || title)} · ${esc(timeLabel(b.start))}</small><strong>${esc(b.title)}</strong><small>방송 상품 ${b.productIds.length}개</small></div><span aria-hidden="true">↗</span></a>`).join("")}</section>`;
+    return `<section class="brio-list"><h2>${title}</h2>${shows.map(b=>`<a href="#live/${encodeURIComponent(b.id)}"><img src="${imageUrl(b.image, "/media/live.webp")}" alt="" loading="lazy"><div><small>${esc(showState(b) || title)} · ${esc(timeLabel(b.start))}</small><strong>${esc(b.title)}</strong><small>방송 상품 ${b.productIds.length}개</small></div><span aria-hidden="true">↗</span></a>`).join("")}</section>`;
   }).join("");
   return feature + rows || '<section class="brio-access"><h2>새 방송을 준비하고 있어요.</h2><p>다음 편성이 등록되면 이곳에서 확인할 수 있습니다.</p><a href="#shop">오늘의 공구 둘러보기 →</a></section>';
 }
@@ -605,7 +611,7 @@ function home() {
   const broadcast = show
     ? `<section class="chapter broadcast-chapter"><div class="chapter-inner broadcast-panel">
         <div class="broadcast-image"><img loading="lazy" src="${imageUrl(broadcastPhoto)}" ${responsivePhoto(broadcastPhoto, "52vw")} alt="${esc(show.title)} 방송"><a class="screen-play" href="#live/${encodeURIComponent(show.id)}" aria-label="${esc(show.title)} 보기">${icon("play", 30)}</a></div>
-        <div><p class="overline">${icon("live", 20)} 본사 LIVE</p><span class="show-state">${esc(stateName[show.state])}</span><h2>${esc(show.title)}</h2><p>${timeLabel(show.start)}</p>
+        <div><p class="overline">${icon("live", 20)} 본사 LIVE</p><span class="show-state">${esc(showState(show))}</span><h2>${esc(show.title)}</h2><p>${timeLabel(show.start)}</p>
         <div class="actions">${link(show.state === "live" ? "지금 라이브 보기" : "방송 보기", "live/" + show.id, true)}${vod && vod.id !== show.id ? link("지난 방송 다시보기", "live/" + vod.id) : ""}</div>
         ${homeBroadcastSchedule(show)}</div>
       </div></section>`
@@ -620,7 +626,7 @@ function home() {
   const shelf = extras.length
     ? `<section class="chapter pantry-chapter"><div class="chapter-inner">${sectionTop(next ? "이번 픽업에 더 담기" : "언제나 만나는 상품", next ? dateLabel(next.date) + " · " + store().name : "동네 픽업으로 만나는 상시 상품", more(next ? "픽업·주문" : "상시 상품 전체", next ? "orders" : "regular"))}${grid(extras.slice(0, 4))}</div></section>`
     : "";
-  const shortcuts = `<nav class="buyer-shortcuts" aria-label="내 장보기 바로가기"><a href="#shop">${icon("shop")}<span>오늘의 공구<strong>${daily.length}개 상품</strong></span></a><a href="#live">${icon("live")}<span>본사 라이브<strong>${show ? esc(stateName[show.state]) : "방송 일정"}</strong></span></a><a href="#stores">${icon("pin")}<span>내 픽업점<strong>${esc(store().name || "점포 선택")}</strong></span></a></nav>`;
+  const shortcuts = `<nav class="buyer-shortcuts" aria-label="내 장보기 바로가기"><a href="#shop">${icon("shop")}<span>오늘의 공구<strong>${daily.length}개 상품</strong></span></a><a href="#live">${icon("live")}<span>본사 라이브<strong>${show ? esc(showState(show)) : "방송 일정"}</strong></span></a><a href="#stores">${icon("pin")}<span>내 픽업점<strong>${esc(store().name || "점포 선택")}</strong></span></a></nav>`;
   return hero + shortcuts + market + buyerAppeal() + broadcast + memberSection + shelf + pickup + buyerExtras(data.user) + homePickupAndTools(next);
 }
 
@@ -1080,7 +1086,7 @@ function ordersPage() {
             const first = receipts[0],
               loc = data.stores.find((s) => s.id === first.storeId),
               open = receipts.some((r) => ["paid", "ready"].includes(r.status));
-            return `<article class="panel stack"><div class="line-row"><h2>${esc(loc?.name || first.storeId)}</h2><span class="badge">${dateLabel(first.date)}</span></div><p>수령번호 <strong class="total">${esc(first.code)}</strong> ${btn("수령 QR", "qr", `data-code="${esc(first.code)}"`)}</p>${receipts.map((o) => `<div class="entry"><div class="line-row"><strong>${statusName[o.status] || esc(o.status)}</strong><strong>${money(o.total)}</strong></div><p class="meta">${esc(o.id)} · ${timeLabel(o.created)}</p>${o.items.map((i) => receiptItem(o, i)).join("")}<div class="actions">${btn("이 주문 문의", "ticket", `data-order="${esc(o.id)}" data-store="${esc(o.storeId)}"`)}${o.canCancel && o.items.some((i) => receiptLeft(o, i) > 0) ? btn("전체 취소 요청", "cancel-order", `data-order="${esc(o.id)}"`) : ""}</div></div>`).join("")}${open ? `<div>${btn("같은 픽업에 더 담기", "extra", `data-store="${esc(first.storeId)}" data-date="${esc(first.date)}"`)}</div>` : ""}</article>`;
+            return `<article class="panel stack"><div class="line-row"><h2>${esc(loc?.name || first.storeId)}</h2><span class="badge">${dateLabel(first.date)}</span></div><p>수령번호 <strong class="total">${esc(first.code)}</strong> ${btn("수령 QR", "qr", `data-code="${esc(first.code)}"`)}</p>${receipts.map((o) => `<div class="entry"><div class="line-row"><strong>${statusName[o.status] || esc(o.status)}</strong><strong>${money(o.total)}</strong></div><p class="meta">결제번호 ${esc(orderNo(o.id))} · ${timeLabel(o.created)}</p>${o.items.map((i) => receiptItem(o, i)).join("")}<div class="actions">${btn("이 주문 문의", "ticket", `data-order="${esc(o.id)}" data-store="${esc(o.storeId)}"`)}${o.canCancel && o.items.some((i) => receiptLeft(o, i) > 0) ? btn("전체 취소 요청", "cancel-order", `data-order="${esc(o.id)}"`) : ""}</div></div>`).join("")}${open ? `<div>${btn("같은 픽업에 더 담기", "extra", `data-store="${esc(first.storeId)}" data-date="${esc(first.date)}"`)}</div>` : ""}</article>`;
           })
           .join("")}</div>`
       : empty(
@@ -1169,7 +1175,7 @@ function openTicket(el) {
     sid = el.dataset.store || data.storeId;
   modal(
     "문의하기",
-    `<form data-shop-form="ticket" class="stack"><label class="field">문의 대상<select name="target"><option value="hq">본사 문의</option><option value="store" ${!orderId ? "selected" : ""}>${esc(data.stores.find((s) => s.id === sid)?.name || store().name)} 문의</option>${orderId ? `<option selected value="order">주문 문의 · ${esc(orderId)}</option>` : data.orders.map((o) => `<option value="order|${esc(o.id)}">주문 문의 · ${esc(o.id)}</option>`).join("")}</select></label><input type="hidden" name="orderId" value="${esc(orderId)}"><input type="hidden" name="storeId" value="${esc(sid)}"><label class="field">제목<input required name="subject" maxlength="80"></label><label class="field">문의 내용<textarea name="body" required rows="4" maxlength="1000"></textarea></label><button class="btn primary">문의 등록</button></form>`,
+    `<form data-shop-form="ticket" class="stack"><label class="field">문의 대상<select name="target"><option value="hq">본사 문의</option><option value="store" ${!orderId ? "selected" : ""}>${esc(data.stores.find((s) => s.id === sid)?.name || store().name)} 문의</option>${orderId ? `<option selected value="order">주문 문의 · ${esc(orderNo(orderId))}</option>` : data.orders.map((o) => `<option value="order|${esc(o.id)}">주문 문의 · ${esc(orderNo(o.id))}</option>`).join("")}</select></label><input type="hidden" name="orderId" value="${esc(orderId)}"><input type="hidden" name="storeId" value="${esc(sid)}"><label class="field">제목<input required name="subject" maxlength="80"></label><label class="field">문의 내용<textarea name="body" required rows="4" maxlength="1000"></textarea></label><button class="btn primary">문의 등록</button></form>`,
   );
 }
 function openProfile() {

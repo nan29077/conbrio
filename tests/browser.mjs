@@ -593,7 +593,7 @@ try {
     }
     await p.setViewportSize({width:360,height:800});
     if (role === "owner") {
-      const shortcut = p.getByRole("link", { name: "내 콘브리오몰 바로가기" });
+      const shortcut = p.getByRole("link", { name: "내 콘브리오몰 미리보기" });
       const [preview] = await Promise.all([
         p.waitForEvent("popup"),
         shortcut.click(),
@@ -650,7 +650,7 @@ try {
     await p.getByText(code, {exact:true}).waitFor();
     if (role === "owner") {
       await p.goto(f.base + "/#ops/malls");
-      const shortcut = p.getByRole("link", { name: "내 콘브리오몰 바로가기" });
+      const shortcut = p.getByRole("link", { name: "내 콘브리오몰 미리보기" });
       assert.match(
         await shortcut.getAttribute("href"),
         /mall=unjeong&preview=1/,

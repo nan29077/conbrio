@@ -93,7 +93,7 @@ export function watchMarkup(c) {
     : "";
   const liveTag = isLive
     ? `<span class="w-live"><i></i>LIVE</span><span class="w-viewers" data-live-watching hidden>${svg(ico.eye, 11)}<b>0</b></span>`
-    : `<span class="w-tag">${esc(stateName[b.state] || "")}</span>`;
+    : `<span class="w-tag">${esc(["scheduled", "rehearsal"].includes(b.state) && Date.parse(b.start) <= Date.now() ? "곧 시작" : stateName[b.state] || "")}</span>`;
   const alarm = `<button type="button" class="w-alarm${subscribed ? " on" : ""}" data-shop="subscribe" data-id="${esc(b.id)}" aria-pressed="${subscribed}">${svg(ico.bell, 13)}${subscribed ? "알림 받는 중" : "알림 받기"}</button>`;
   const cartLink = (cls) =>
     `<a class="${cls}" href="#cart" aria-label="장바구니">${svg(ico.cart, 18)}${cartCount ? `<em>${cartCount > 9 ? "9+" : cartCount}</em>` : ""}</a>`;

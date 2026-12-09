@@ -6,6 +6,7 @@ import { watchGate } from "./live-gate.js";
 import { miniPlayerProduct } from "./live-product.js";
 const POS_KEY = "conbrio:live-dock-pos";
 const STATE = { live: "LIVE", paused: "잠시 멈춤", scheduled: "방송 예정", rehearsal: "방송 준비", vod: "다시보기", ended: "방송 종료", processing: "다시보기 준비" };
+const stateText = (b) => (["scheduled", "rehearsal"].includes(b.state) && Date.parse(b.start) <= Date.now() ? "곧 시작" : STATE[b.state] || b.state);
 
 let ctx;
 let host;
@@ -67,7 +68,7 @@ function panelMarkup(b) {
   const { esc } = ctx;
   const on = b.state === "live";
   return `<div class="ld-panel" role="dialog" aria-label="라이브 미니 플레이어" data-state="${esc(b.state)}" data-watch="${b.watch === false ? "no" : "yes"}">
-    <header class="ld-head" data-ld-drag><span class="ld-state ${on ? "on" : ""}">${on ? "● " : ""}${esc(STATE[b.state] || b.state)}</span><strong>${esc(b.title)}</strong>
+    <header class="ld-head" data-ld-drag><span class="ld-state ${on ? "on" : ""}">${on ? "● " : ""}${esc(stateText(b))}</span><strong>${esc(b.title)}</strong>
       <a class="ld-icon" href="#live/${encodeURIComponent(b.id)}${b.watch === false ? "" : "/watch"}" data-ld="expand" aria-label="라이브 크게 보기" title="크게 보기">⤢</a><button type="button" class="ld-icon" data-ld="close" aria-label="미니 플레이어 닫기" title="닫기">✕</button></header>
     <div class="ld-screen">${videoMarkup(b)}</div>
     ${productRow(b)}
@@ -143,7 +144,7 @@ function refreshPanel(b) {
   const head = panel.querySelector(".ld-state");
   if (head) {
     head.className = "ld-state" + (b.state === "live" ? " on" : "");
-    head.textContent = (b.state === "live" ? "● " : "") + (STATE[b.state] || b.state);
+    head.textContent = (b.state === "live" ? "● " : "") + stateText(b);
   }
   const row = panel.querySelector(".ld-products");
   const fresh = productRow(b);

@@ -713,7 +713,8 @@
   }
   .ops .op-table td {
     display: grid;
-    grid-template-columns: minmax(64px, 27%) minmax(0, 1fr);
+    /* "픽업점 · 수령일" 같은 긴 이름표가 두 줄로 꺾이지 않도록 이름표 칸을 넓힌다 */
+    grid-template-columns: minmax(96px, 34%) minmax(0, 1fr);
     gap: 8px;
     padding: 4px 0;
     border: 0;
@@ -722,6 +723,47 @@
     content: attr(data-label);
     color: var(--muted);
     font-size: 13px;
+  }
+  /* 항목·값 두 칸뿐인 표는 카드 대신 한 줄씩 보여 준다 */
+  .ops .op-table tr:has(> td:nth-child(2):last-child) {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    margin: 0;
+    padding: 9px 2px;
+  }
+  .ops .op-table tr:has(> td:nth-child(2):last-child) td {
+    display: block;
+    padding: 0;
+  }
+  .ops .op-table tr:has(> td:nth-child(2):last-child) td::before {
+    content: none;
+  }
+  .ops .op-table tr:has(> td:nth-child(2):last-child) td:last-child {
+    text-align: right;
+    font-weight: 600;
+  }
+  /* 대시보드 요약표는 카드 안에서 두 열로 배치해 세로 길이를 줄인다 */
+  .ops .op-view[data-section="home"] .op-table tr:not(:has(> td:nth-child(2):last-child)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 14px;
+  }
+  .ops .op-view[data-section="home"] .op-table tr:not(:has(> td:nth-child(2):last-child)) td {
+    display: block;
+    padding: 0;
+  }
+  .ops .op-view[data-section="home"] .op-table tr:not(:has(> td:nth-child(2):last-child)) td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+  .ops .op-view[data-section="home"] .op-table tr:not(:has(> td:nth-child(2):last-child)) td::before {
+    display: block;
+    font-size: 12px;
+    line-height: 1.4;
   }
   .ops .op-heading p {
     font-size: 15px;

@@ -349,7 +349,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         (o) =>
           (!query.get("status") || o.status === query.get("status")) &&
           (!query.get("store") || o.storeId === query.get("store")) &&
-          (!search || [o.id, o.customer, o.code, o.storeName].some(value => String(value).includes(search))),
+          (!search || [o.id, o.customer, o.code, o.storeName].some(value => String(value ?? "").toLowerCase().includes(search.toLowerCase()))),
       );
       const csv = (v: unknown) =>
         '"' +
