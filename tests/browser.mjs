@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { fixture } from "./fixture.mjs";
 import { verifyMallOrder } from "./mall-order-browser.mjs";
+import { verifyReviewFlows } from "./review-browser.mjs";
 
 const executablePath = [
   process.env.CHROME_PATH,
@@ -877,6 +878,7 @@ try {
     await ctx.close();
   }
   assert.deepEqual(errors, []);
+  await verifyReviewFlows(browser);
   console.log("구매·시연 영상·QR 및 역할별 반응형 화면 검증 통과");
 } finally {
   if (browser) await browser.close();

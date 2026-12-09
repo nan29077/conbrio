@@ -197,6 +197,7 @@ const enteredStores = () =>
 const cartKey = (userId = data.user?.id || "guest", storeId = data.storeId) =>
   `cart:${userId}:${storeId}${mallId ? ":mall" : ""}`;
 const cart = () => read(cartKey(), []);
+const itemKey = (item) => JSON.stringify([item.productId, item.date]);
 function writeCart(items) {
   save(cartKey(), items);
   save(cartKey() + ":attempt", null);
@@ -225,8 +226,13 @@ function syncBag() {
   }
 }
 window.addEventListener("storage", event => {
-  if (data && (event.key === null || event.key === "conbrio:" + cartKey())) syncBag();
+  if (!data || (event.key !== null && event.key !== "conbrio:" + cartKey())) return;
+  syncBag();
+  if (pagePart() !== "cart") return;
+  if (busy) cartChanged = true;
+  else render();
 });
+let cartChanged = false;
 const shopNav = [
   ["home", "home", "홈"],
   ["shop", "grid", "오늘의 공구"],
@@ -318,7 +324,28 @@ function productPriceLabel(p) {
   return priceName[p.priceType] || "";
 }
 function productCard(p) {
-  return gbCard(p, { esc, money, imageUrl, icon, isOpen, dateLabel, today: koreaDay(), wishButton, priceLabel: productPriceLabel, quick: !data.mall?.preview, mall: !!data.mall });
+  return gbCard(p, { esc, money, imageUrl, icon, isOpen, dateLabel, today: koreaDay(), wishButton, priceLabel: productPriceLabel, quick: !data.mall?.preview, mall: !!data.mall, href: productHref(p.id) });
+}
+function extraPickupDate() {
+  const parts = route.split("/");
+  const date = parts[0] === "extra" ? parts[1] : parts[0] === "product" ? parts[2] : "";
+  return /^\d{4}-\d{2}-\d{2}$/.test(date || "") ? date : "";
+}
+function productHref(id) {
+  const date = extraPickupDate();
+  return "#product/" + encodeURIComponent(id) + (date ? "/" + date + "/" + encodeURIComponent(data.storeId) : "");
+}
+function openPickupShopping(storeId, date) {
+  const destination = new URL(location.href);
+  if (storeId !== data.storeId || (!mallId && params.get("store") !== storeId)) {
+    destination.search = new URLSearchParams({ store: storeId }).toString();
+  }
+  destination.hash = "extra/" + date + "/" + encodeURIComponent(storeId);
+  if (destination.search !== location.search) location.assign(destination.href);
+  else if (storeId !== data.storeId) {
+    history.pushState(null, "", destination.href);
+    location.reload();
+  } else go(destination.hash);
 }
 const grid = (items) =>
   items.length
@@ -638,8 +665,10 @@ function buyForm(p, mini = false) {
   if (p.saleStart > koreaDay())
     return `<p class="inline-note">${dateLabel(p.saleStart)}부터 주문할 수 있습니다.</p>`;
   if (!isOpen(p))
-    return `<div class="inline-note">이 상품의 이번 회차 판매가 마감되었습니다.</div>${btn(data.requests.some((r) => r.productId === p.id) ? "재공구 신청됨" : "재공구 신청", "restock", `data-id="${esc(p.id)}"`)}`;
-  const dates = p.dates?.length ? p.dates : [p.date];
+    return `<div class="inline-note">이 상품의 이번 회차 판매가 마감되었습니다.</div>${btn(data.requests.some((r) => r.productId === p.id && r.storeId === data.storeId) ? "재공구 신청됨" : "재공구 신청", "restock", `data-id="${esc(p.id)}"`)}`;
+  const extraDate = extraPickupDate();
+  const dates = extraDate ? p.dates.filter((d) => d === extraDate) : p.dates?.length ? p.dates : [p.date];
+  if (!dates.length) return '<p class="inline-note">이 수령일에는 주문할 수 없습니다.</p>';
   const previous = data.orders.find(
     (o) =>
       o.storeId === data.storeId &&
@@ -658,7 +687,7 @@ function optionLinks(product) {
   if (!product.family) return "";
   const options = data.products.filter((p) => p.family === product.family);
   if (options.length <= 1 && !product.optionName) return "";
-  return `<fieldset class="sku-options"><legend>상품 옵션</legend><div class="filter-row">${options.map((p) => `<a class="chip ${p.id === product.id ? "active" : ""}" ${p.id === product.id ? 'aria-current="true"' : ""} href="#product/${encodeURIComponent(p.id)}">${esc(p.optionName || p.unit)} · ${p.stock > 0 ? `잔여 ${Number(p.stock)}개` : "품절"}</a>`).join("")}</div></fieldset>`;
+  return `<fieldset class="sku-options"><legend>상품 옵션</legend><div class="filter-row">${options.map((p) => `<a class="chip ${p.id === product.id ? "active" : ""}" ${p.id === product.id ? 'aria-current="true"' : ""} href="${productHref(p.id)}">${esc(p.optionName || p.unit)} · ${p.stock > 0 ? `잔여 ${Number(p.stock)}개` : "품절"}</a>`).join("")}</div></fieldset>`;
 }
 function comparisonPanel(product) {
   const c = product.comparison;
@@ -978,10 +1007,11 @@ function policyPage(kind) {
 }
 function itemRows(items) {
   return items
-    .map((i, index) => {
+    .map((i) => {
+      const key = esc(itemKey(i));
       const p = findProduct(i.productId),
         label = p?.name || i.name || "판매 종료 상품";
-      return `<div class="item-row"><img src="${imageUrl(p?.image)}" alt=""><div><h3>${esc(label)}</h3><p class="meta">${esc(p?.unit || "")} · ${dateLabel(i.date)}</p><strong>${money(i.price)}</strong></div><div class="item-tools"><div class="stepper"><button data-shop="cart-step" data-index="${index}" data-delta="-1" aria-label="${esc(label)} 수량 줄이기">−</button><span>${i.quantity}</span><button data-shop="cart-step" data-index="${index}" data-delta="1" aria-label="${esc(label)} 수량 늘리기">+</button></div><button class="text-link" data-shop="remove" data-index="${index}">삭제</button></div></div>`;
+      return `<div class="item-row"><img src="${imageUrl(p?.image)}" alt=""><div><h3>${esc(label)}</h3><p class="meta">${esc(p?.unit || "")} · ${dateLabel(i.date)}</p><strong>${money(i.price)}</strong></div><div class="item-tools"><div class="stepper"><button data-shop="cart-step" data-item="${key}" data-delta="-1" aria-label="${esc(label)} 수량 줄이기">−</button><span>${i.quantity}</span><button data-shop="cart-step" data-item="${key}" data-delta="1" aria-label="${esc(label)} 수량 늘리기">+</button></div><button class="text-link" data-shop="remove" data-item="${key}">삭제</button></div></div>`;
     })
     .join("");
 }
@@ -1018,7 +1048,8 @@ function cartScreen() {
   );
   const uniqueDates = [...new Set(items.map((i) => i.date))].sort(),
     sum = items.reduce((s, i) => s + i.quantity * i.price, 0);
-  const q = read(cartKey() + ":quote", null);
+  const savedQuote = read(cartKey() + ":quote", null);
+  const q = savedQuote?.basket === JSON.stringify(cartPayload(items)) ? savedQuote : null;
   return page(
     "장바구니",
     `${store().name} · ${uniqueDates.length}회 방문 예정`,
@@ -1089,16 +1120,18 @@ function loginPage(mode) {
 function myPage() {
   const u = data.user;
   if (!u) return requireLogin("마이페이지");
-  const upcoming = data.orders.find((o) =>
-    ["paid", "ready"].includes(o.status),
-  );
+  const today = koreaDay();
+  const waiting = data.orders.filter((o) => ["paid", "ready"].includes(o.status));
+  const upcoming = waiting.filter((o) => o.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  const overdue = new Set(waiting.filter((o) => o.date < today).map((o) => o.groupId)).size;
   const favorite = data.stores.find((s) => s.id === u.favoriteStore);
   return page(
     "마이페이지",
     "내 회원 자격과 픽업 일정을 확인하세요.",
-    `<div class="stack-lg"><section class="panel stack"><div class="profile"><img src="${imageUrl(u.profileImage, `/media/avatar-${Number(u.avatar) || 1}.webp`)}" alt="내 프로필" data-fallback="${Number(u.defaultAvatar || u.avatar) || 1}"><div><h2>${esc(u.name)} 님</h2><p>${u.role === "admin" ? "최고 관리자" : u.role === "owner" ? "가맹점 점주" : u.invited ? "초대 회원" : "일반 회원"}</p></div></div><div class="actions">${btn("프로필 변경", "profile")}${u.role==="customer" ? link("구매자 정보","buyer-profile") : ""}${u.role !== "customer" ? link("운영 대시보드", "ops") : ""}${btn("로그아웃", "logout")}</div><nav class="my-shortcuts" aria-label="마이 바로가기"><a href="#inbox">${icon("bell", 18)}알림함${unread() ? `<strong>${unread()}</strong>` : ""}</a><a href="#wish">${icon("heart", 18)}찜한 상품<strong>${(data.wishes || []).length}</strong></a><a href="#orders">${icon("bag", 18)}픽업·주문<strong>${data.orders.length}</strong></a><a href="#help">${icon("help", 18)}고객센터</a></nav></section>${u.role === "customer" ? `<div class="paired"><section class="panel stack"><h2>다음 픽업</h2>${upcoming ? `<p>${dateLabel(upcoming.date)} · ${esc(data.stores.find((s) => s.id === upcoming.storeId)?.name)}<br>수령번호 <strong>${esc(upcoming.code)}</strong></p>` : "<p>예정된 픽업이 없습니다.</p>"}${link("주문·취소·환불 조회", "orders")}</section><section class="panel stack"><h2>단골 점포</h2><p>${esc(favorite?.name || "단골 점포를 선택해 주세요.")}</p>${mallId ? "" : btn("단골 점포 설정", "stores", 'data-favorite="1"')}</section></div>` : ""}
+    `<div class="stack-lg"><section class="panel stack"><div class="profile"><img src="${imageUrl(u.profileImage, `/media/avatar-${Number(u.avatar) || 1}.webp`)}" alt="내 프로필" data-fallback="${Number(u.defaultAvatar || u.avatar) || 1}"><div><h2>${esc(u.name)} 님</h2><p>${u.role === "admin" ? "최고 관리자" : u.role === "owner" ? "가맹점 점주" : u.invited ? "초대 회원" : "일반 회원"}</p></div></div><div class="actions">${btn("프로필 변경", "profile")}${u.role==="customer" ? link("구매자 정보","buyer-profile") : ""}${u.role !== "customer" ? link("운영 대시보드", "ops") : ""}${btn("로그아웃", "logout")}</div><nav class="my-shortcuts" aria-label="마이 바로가기"><a href="#inbox">${icon("bell", 18)}알림함${unread() ? `<strong>${unread()}</strong>` : ""}</a><a href="#wish">${icon("heart", 18)}찜한 상품<strong>${(data.wishes || []).length}</strong></a><a href="#orders">${icon("bag", 18)}픽업·주문<strong>${data.orders.length}</strong></a><a href="#help">${icon("help", 18)}고객센터</a></nav></section>${u.role === "customer" ? `<div class="paired"><section class="panel stack"><h2>다음 픽업</h2>${upcoming ? `<p>${dateLabel(upcoming.date)} · ${esc(data.stores.find((s) => s.id === upcoming.storeId)?.name)}<br>수령번호 <strong>${esc(upcoming.code)}</strong></p>` : "<p>예정된 픽업이 없습니다.</p>"}${overdue ? `<p class="inline-note">수령일이 지난 미수령 픽업 ${overdue}건이 있습니다.</p>` : ""}${link("주문·취소·환불 조회", "orders")}</section><section class="panel stack"><h2>단골 점포</h2><p>${esc(favorite?.name || "단골 점포를 선택해 주세요.")}</p>${mallId ? "" : btn("단골 점포 설정", "stores", 'data-favorite="1"')}</section></div>` : ""}
   <section class="panel stack"><h2>초대 자격과 쿠폰</h2><p>${u.invited ? "초대 코드를 등록한 가맹점에서 회원 할인가가 적용됩니다. 다른 가맹점의 초대 코드도 등록할 수 있어요." : "가맹점에서 받은 초대 코드를 등록하면 그 가맹점에 입장하고 회원 할인가가 열립니다."}</p>${u.role === "customer" ? `<form class="search-form" data-shop-form="invite"><input aria-label="초대 코드" name="code" placeholder="초대 코드 입력" maxlength="64" value="${esc(initialInvite)}" required><button class="btn primary">등록</button></form>` : ""}${u.referral ? `<div>내 추천 코드 <strong>${esc(u.referral)}</strong> ${btn("초대 링크 공유", "share-invite")}</div>` : ""}${data.demo ? `<p class="meta">시연 초대 코드 · ${esc(data.demoInvite)}<br>결제 할인 쿠폰 · PICK500</p>` : ""}</section>
-  <section class="panel stack"><h2>관심 방송 · 재공구 신청</h2><div><h3>관심 방송</h3>${data.subscriptions.length ? data.subscriptions.map((id) => `<div class="entry"><a href="#live/${encodeURIComponent(id)}">${esc(findBroadcast(id)?.title || id)} ${icon("chevron", 15)}</a></div>`).join("") : '<p class="meta">알림을 신청한 회차가 없습니다.</p>'}</div><div><h3>재공구 신청</h3>${data.requests.length ? data.requests.map((r) => `<p class="entry">${esc(findProduct(r.productId)?.name || r.name || r.productId)}</p>`).join("") : '<p class="meta">재공구를 신청한 상품이 없습니다.</p>'}</div></section>
+  <section class="panel stack"><h2>관심 방송 · 재공구 신청</h2><div><h3>관심 방송</h3>${data.subscriptions.length ? data.subscriptions.map((id) => `<div class="entry"><a href="#live/${encodeURIComponent(id)}">${esc(findBroadcast(id)?.title || id)} ${icon("chevron", 15)}</a></div>`).join("") : '<p class="meta">알림을 신청한 회차가 없습니다.</p>'}</div><div><h3>재공구 신청</h3>${data.requests.length ? data.requests.map((r) => `<p class="entry">${esc(r.name || r.productId)} · ${esc(data.stores.find((s) => s.id === r.storeId)?.name || "점포 미기록")}</p>`).join("") : '<p class="meta">재공구를 신청한 상품이 없습니다.</p>'}</div></section>
   <form data-shop-form="preferences" class="panel stack"><h2>알림 설정</h2>${[
     ["marketing", "광고성 안내 수신 동의"],
     ["kakao", "카카오 광고성 메시지 수신"],
@@ -1118,7 +1151,6 @@ function myPage() {
 let afterLogin = "",
   // 가맹점이 배포한 쿠폰·추천 링크(?store=…&coupon|invite|ref=…)로 바로 들어오면 그 가맹점에 바로 소속시킨다.
   linkStore = params.get("store") && ["coupon", "invite", "ref"].some((k) => params.has(k)) ? params.get("store") : "",
-  extraDate = "",
   freshAt = 0;
 function openStores(favorite = false) {
   const ops = ["admin", "owner"].includes(data.user?.role);
@@ -1339,11 +1371,11 @@ function reconcile() {
   }
   writeCart(keep);
 }
-function cartPayload() {
+function cartPayload(items = cart()) {
   return {
     storeId: data.storeId,
     ...(mallId ? { mallId, accessCode: mallCode } : {}),
-    items: cart().map(({ productId, quantity, date, price }) => ({
+    items: items.map(({ productId, quantity, date, price }) => ({
       productId,
       quantity,
       date,
@@ -1458,10 +1490,10 @@ async function handleClick(el) {
     case "cart-step":
     case "remove": {
       const items = cart(),
-        index = Number(el.dataset.index),
+        index = items.findIndex((item) => itemKey(item) === el.dataset.item),
         row = items[index],
         p = findProduct(row?.productId);
-      if (!row) return;
+      if (!row) return render();
       if (cmd === "remove") items.splice(index, 1);
       else {
         const n = row.quantity + Number(el.dataset.delta);
@@ -1484,8 +1516,14 @@ async function handleClick(el) {
       return;
     case "checkout": {
       if (!data.user) return askLogin();
-      const quote = read(cartKey() + ":quote", null);
-      if (!quote) return;
+      const cacheKey = cartKey();
+      const payload = cartPayload();
+      const quote = read(cacheKey + ":quote", null);
+      if (!quote || quote.basket !== JSON.stringify(payload)) {
+        render();
+        toast("장바구니가 변경되었습니다. 결제 금액을 다시 확인해 주세요.");
+        return;
+      }
       const couponInput = document.querySelector(
         "form[data-shop-form=quote] input",
       );
@@ -1502,12 +1540,21 @@ async function handleClick(el) {
       }
       try {
         const result = await action("checkout", {
-          ...cartPayload(),
+          ...payload,
           key,
           coupon: quote.coupon,
           expectedTotal: quote.total,
         });
-        writeCart([]);
+        const purchased = new Map(payload.items.map((i) => [itemKey(i), i]));
+        const remaining = read(cacheKey, []).flatMap((item) => {
+          const paid = purchased.get(itemKey(item));
+          const quantity = item.quantity - (paid?.price === item.price ? paid.quantity : 0);
+          return quantity > 0 ? [{ ...item, quantity }] : [];
+        });
+        save(cacheKey, remaining);
+        save(cacheKey + ":quote", null);
+        save(cacheKey + ":attempt", null);
+        syncBag();
         toast(
           `${money(result.total ?? quote.total)} 시연 결제를 완료했습니다.`,
         );
@@ -1610,7 +1657,7 @@ async function handleClick(el) {
       if (!data.user) return askLogin();
       return refreshAfter(
         "restock",
-        { productId: id },
+        { productId: id, storeId: data.storeId },
         "재공구 신청을 기록했습니다.",
       );
     case "ticket":
@@ -1634,11 +1681,7 @@ async function handleClick(el) {
       );
       return;
     case "extra":
-      extraDate = el.dataset.date;
-      if (el.dataset.store !== data.storeId)
-        await selectStore(el.dataset.store);
-      go("extra");
-      return;
+      return openPickupShopping(el.dataset.store, el.dataset.date);
     case "share":
     case "share-invite":
       return share(cmd === "share-invite");
@@ -1833,10 +1876,17 @@ async function handleForm(form) {
     case "quote": {
       if (!data.user) return askLogin();
       const coupon = get("coupon");
+      const cacheKey = cartKey();
+      const payload = cartPayload();
+      const basket = JSON.stringify(payload);
       try {
-        const q = await action("quote", { ...cartPayload(), coupon });
-        save(cartKey() + ":quote", { ...q, coupon });
-        save(cartKey() + ":attempt", null);
+        const q = await action("quote", { ...payload, coupon });
+        if (cacheKey !== cartKey() || basket !== JSON.stringify(cartPayload())) {
+          toast("장바구니가 변경되었습니다. 결제 금액을 다시 확인해 주세요.");
+          return;
+        }
+        save(cacheKey + ":quote", { ...q, coupon, basket });
+        save(cacheKey + ":attempt", null);
         render();
       } catch (err) {
         save(cartKey() + ":quote", null);
@@ -1864,6 +1914,10 @@ async function guarded(fn, el) {
   } finally {
     busy = false;
     if (button?.isConnected) button.disabled = false;
+    if (cartChanged) {
+      cartChanged = false;
+      if (pagePart() === "cart") await render();
+    }
   }
 }
 for (const target of [root, dialog]) {
@@ -2002,7 +2056,18 @@ async function paint() {
   const [baseRoute, floorWatch] = route.split("~watch/");
   route = baseRoute;
   dockState = { open: openPlayer, watch: floorWatch };
-  const [part, arg] = route.split("/");
+  const [part, arg, third, fourth] = route.split("/");
+  const pickupDate = extraPickupDate();
+  const pickupStore = pickupDate && (part === "extra" ? third : fourth);
+  if (pickupStore && pickupStore !== encodeURIComponent(data.storeId)) {
+    const target = data.stores.find((s) => encodeURIComponent(s.id) === pickupStore);
+    root.innerHTML = shell(page(
+      "픽업점을 다시 확인해 주세요.",
+      "현재 픽업점이 선택한 주문의 픽업점과 다릅니다.",
+      target ? btn(target.name + "에서 더 담기", "extra", `data-store="${esc(target.id)}" data-date="${pickupDate}"`) : link("픽업·주문 보기", "orders"),
+    ));
+    return;
+  }
   if (part === "auth-complete") {
     const saved = sessionStorage.getItem("conbrio:social-return");
     const context = saved ? JSON.parse(saved) : {};
@@ -2157,17 +2222,19 @@ async function paint() {
     case "search":
       body = listing(part);
       break;
-    case "extra":
+    case "extra": {
+      const extraDate = extraPickupDate();
       body = page(
         "이번 픽업에 더 담기",
         `${store().name} · ${dateLabel(extraDate)}`,
         grid(
           data.products.filter(
             (p) => isOpen(p) && (!extraDate || p.dates.includes(extraDate)),
-          ),
+          ).map((p) => extraDate ? { ...p, date: extraDate, stock: stockFor(p, extraDate) } : p),
         ),
       );
       break;
+    }
     case "product":
       body = productDetail(decodeURIComponent(arg || ""));
       break;

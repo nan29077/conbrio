@@ -252,6 +252,16 @@ function dashboard(u: Row) {
       (admin ? "" : " WHERE o.storeId=?"),
     ...(admin ? [] : [sid]),
   );
+  const paymentByOrder = new Map(rows(
+    "SELECT p.key,json_extract(receipt.value,'$.id') AS orderId FROM payments p, json_each(p.result,'$.orders') receipt",
+  ).map((payment) => [payment.orderId, payment.key]));
+  const purchasesByMember = new Map<string, Set<string>>();
+  for (const order of orders) {
+    if (!purchasesByMember.has(order.userId)) purchasesByMember.set(order.userId, new Set());
+    const key = paymentByOrder.get(order.id);
+    purchasesByMember.get(order.userId)!.add(key ? "payment:" + key : "order:" + order.id);
+  }
+  const hasRepeatPurchase = (userId: string) => (purchasesByMember.get(userId)?.size || 0) > 1;
   const stats = {
     visits: select("visits").length,
     invites: members.filter((m) => m.invited).length,
@@ -259,11 +269,7 @@ function dashboard(u: Row) {
     firstPickups: new Set(
       orders.filter((o) => o.status === "picked").map((o) => o.userId),
     ).size,
-    repeatBuyers: new Set(
-      orders
-        .filter((o, i) => orders.findIndex((x) => x.userId === o.userId) !== i)
-        .map((o) => o.userId),
-    ).size,
+    repeatBuyers: [...purchasesByMember.keys()].filter(hasRepeatPurchase).length,
   };
   const visits = select("visits");
   const bySource = [
@@ -282,7 +288,7 @@ function dashboard(u: Row) {
       firstPickups: counts.filter((list) =>
         list.some((o) => o.status === "picked"),
       ).length,
-      repeatBuyers: counts.filter((list) => list.length > 1).length,
+      repeatBuyers: cohort.filter((m) => hasRepeatPurchase(m.id)).length,
     };
   });
   const settledGroups = rows(
@@ -323,9 +329,9 @@ function dashboard(u: Row) {
     "SELECT * FROM templates" + (admin ? "" : " WHERE approved=1"),
   );
   const restocks = rows(
-    "SELECT u.favoriteStore AS storeId,r.productId,count(*) AS n FROM restocks r JOIN users u ON u.id=r.userId " +
-      (admin ? "" : "WHERE u.favoriteStore=? ") +
-      "GROUP BY u.favoriteStore,r.productId",
+    "SELECT storeId,productId,count(*) AS n FROM restocks " +
+      (admin ? "" : "WHERE storeId=? ") +
+      "GROUP BY storeId,productId",
     ...(admin ? [] : [sid]),
   );
   const requests = [
@@ -490,7 +496,7 @@ export function state(
     refunds,
     tickets: user ? rows("SELECT * FROM tickets WHERE userId=?", user.id) : [],
     requests: user
-      ? rows("SELECT productId FROM restocks WHERE userId=?", user.id)
+      ? rows("SELECT r.productId,r.storeId,p.name FROM restocks r LEFT JOIN products p ON p.id=r.productId WHERE r.userId=?", user.id)
       : [],
     subscriptions: user
       ? rows(

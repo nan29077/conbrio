@@ -65,3 +65,138 @@ test("다른 사이트의 iframe 감싸기를 막고, 깨진 요청에는 알아
   assert.equal(shape.status, 400);
   assert.match((await shape.json()).error, /입력 형식/);
 });
+
+const line = (product, date = product.date) => ({
+  productId: product.id, price: product.price, date, quantity: 1,
+});
+
+test("부분 환불한 주문은 남은 상품 입고 후 준비·수령·정산이 가능하다", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const buyer = f.client(), admin = f.client(), owner = f.client();
+  await buyer.act("login", { role: "customer" });
+  await admin.act("login", { role: "admin" });
+  await owner.act("login", { role: "owner" });
+  const { products } = await buyer.state();
+  const items = ["3", "4"].map((id) => line(products.find((p) => p.id === id)));
+  const { orders: [order] } = await buyer.act("checkout", { storeId: "unjeong", key: "partial-refund", items });
+  const scope = { storeId: "unjeong" };
+  await owner.act("procurePreview", scope, 403);
+  const firstPreview = await admin.act("procurePreview", scope);
+  await buyer.act("refundRequest", { orderId: order.id, productId: "4", quantity: 1 });
+  const refund = (await admin.state()).ops.refunds.find((r) => r.orderId === order.id);
+  await admin.act("refund", { id: refund.id });
+  await admin.act("procure", { ...scope, close: true, revision: firstPreview.revision }, 409);
+  const preview = await admin.act("procurePreview", scope);
+  assert(preview.demand.every((row) => row.storeId === "unjeong"));
+  assert.deepEqual(preview.demand.filter((row) => row.date === order.date).map((row) => row.name), ["무농약 모둠버섯"]);
+  await admin.act("procure", { ...scope, close: true, revision: preview.revision });
+  assert.deepEqual((await admin.act("procurePreview", scope)).demand, []);
+  const [po] = (await owner.state()).ops.procurements.filter((p) => p.date === order.date);
+  await owner.act("prepare", { groupId: order.groupId }, 409);
+  await owner.act("receive", { id: po.id, received: 1 });
+  await owner.act("prepare", { groupId: order.groupId });
+  await owner.act("pickup", { ...scope, code: order.code });
+  const current = await buyer.state();
+  assert.equal(current.orders.find((o) => o.id === order.id).status, "picked");
+  assert.equal((await admin.state()).ops.settlements.find((s) => s.groupId === order.groupId).shareBase, items[0].price);
+});
+
+test("픽업일 정정은 재고를 옮기고 다른 배정과 주문을 보호한다", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const owner = f.client(), buyer = f.client();
+  await owner.act("login", { role: "owner" });
+  await buyer.act("login", { role: "customer" });
+  const allocations = async () => (await owner.state()).ops.products.find((p) => p.id === "3").allocations;
+  const [first, second] = (await allocations()).sort((a, b) => a.date.localeCompare(b.date));
+  const nextDate = (offset) => new Date(Date.parse(first.date) + offset * 86400000).toISOString().slice(0, 10);
+  const movedDate = nextDate(3);
+  const base = { productId: "3", storeId: "unjeong", originalDate: first.date, originalStock: first.stock, stock: first.stock };
+  await owner.act("allocation", { ...base, date: second.date }, 409);
+  await owner.act("allocation", { ...base, date: movedDate });
+  const moved = await allocations();
+  assert(!moved.some((a) => a.date === first.date));
+  assert.equal(moved.find((a) => a.date === movedDate).stock, first.stock);
+  const product = (await buyer.state()).products.find((p) => p.id === "3");
+  await buyer.act("checkout", { storeId: "unjeong", key: "existing-order", items: [line(product, movedDate)] });
+  const edit = { ...base, originalDate: movedDate, originalStock: first.stock - 1, date: nextDate(4) };
+  await owner.act("allocation", { ...edit, originalStock: first.stock }, 409);
+  await owner.act("allocation", edit, 409);
+  await owner.act("allocation", { ...edit, addRound: true, stock: 2 });
+  const final = await allocations();
+  assert.equal(final.find((a) => a.date === movedDate).stock, first.stock - 1);
+  assert.equal(final.find((a) => a.date === edit.date).stock, 2);
+});
+
+test("재구매는 결제별로 집계하고 재공구 신청은 접수한 점포에 남는다", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const buyer = f.client(), admin = f.client(), owner = f.client();
+  await buyer.act("login", { role: "customer" });
+  await admin.act("login", { role: "admin" });
+  await owner.act("login", { role: "owner" });
+  const state = await buyer.state();
+  const p = state.products.find((p) => p.id === "3");
+  const repeatCounts = async () => {
+    const { stats, analytics, members } = (await admin.state()).ops;
+    const source = members.find((m) => m.id === state.user.id).source;
+    return [stats.repeatBuyers, analytics.bySource.find((r) => r.source === source).repeatBuyers];
+  };
+  const before = await repeatCounts();
+  const checkout = (key, items) => buyer.act("checkout", { storeId: "unjeong", key, items });
+  const items = p.dates.map((date) => line(p, date));
+  assert.equal((await checkout("two-dates", items)).orders.length, 2);
+  await checkout("two-dates", items);
+  assert.deepEqual(await repeatCounts(), before);
+  await checkout("another-payment", [items[0]]);
+  assert.deepEqual(await repeatCounts(), before.map((n) => n + 1));
+  await buyer.act("restock", { productId: p.id, storeId: "unjeong" });
+  await buyer.state("garam");
+  await buyer.act("choosePickup", { storeId: "garam" });
+  // 테스트 클라이언트에서 점포 쿠키가 로그인 쿠키를 대체하므로 다시 로그인한다.
+  await buyer.act("login", { role: "customer" });
+  const garam = await buyer.state("garam");
+  assert.equal(garam.user.favoriteStore, "garam");
+  assert.deepEqual(garam.requests.map((r) => r.storeId), ["unjeong"]);
+  await buyer.act("restock", { productId: p.id, storeId: "garam" });
+  await buyer.act("restock", { productId: p.id, storeId: "garam" });
+  assert.deepEqual((await admin.state()).ops.requests.filter((r) => r.productId === p.id).map((r) => [r.storeId, r.n]).sort(), [["garam", 1], ["unjeong", 1]]);
+  assert.deepEqual((await owner.state()).ops.requests.filter((r) => r.productId === p.id).map((r) => [r.storeId, r.n]), [["unjeong", 1]]);
+});
+
+test("기존 재공구 신청은 현재 지점을 한 번 기록하고 서버 재시작 후에도 유지한다", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "conbrio-legacy-restocks-"));
+  const file = join(dir, "review.sqlite");
+  let f;
+  t.after(async () => {
+    await f?.close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 4 });
+  });
+  f = await fixture({ CONBRIO_DB: file });
+  const customer = f.client();
+  await customer.act("login", { role: "customer" });
+  const { user } = await customer.state();
+  await f.close();
+  f = undefined;
+  const db = new DatabaseSync(file);
+  try {
+    db.exec("DROP TABLE restocks; CREATE TABLE restocks (userId TEXT,productId TEXT,PRIMARY KEY(userId,productId));");
+    db.prepare("INSERT INTO restocks VALUES(?,?)").run(user.id, "3");
+    db.prepare("UPDATE users SET favoriteStore='unjeong' WHERE id=?").run(user.id);
+  } finally {
+    db.close();
+  }
+  f = await fixture({ CONBRIO_DB: file });
+  const migrated = f.client();
+  await migrated.act("login", { role: "customer" });
+  assert.equal((await migrated.state()).requests[0].storeId, "unjeong");
+  await migrated.state("garam");
+  await migrated.act("choosePickup", { storeId: "garam" });
+  await f.close();
+  f = undefined;
+  f = await fixture({ CONBRIO_DB: file });
+  const restarted = f.client();
+  await restarted.act("login", { role: "customer" });
+  assert.equal((await restarted.state("garam")).requests[0].storeId, "unjeong");
+});

@@ -294,6 +294,16 @@
   gap: 12px;
   margin-bottom: 16px;
 }
+@media (min-width: 1121px) {
+  .ops .op-kpis:has(> :nth-child(5):last-child) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (min-width: 821px) and (max-width: 1120px) {
+  .ops .op-kpis:has(> :nth-child(5):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .ops .op-kpi {
   padding: clamp(14px, 2vw, 24px);
 }

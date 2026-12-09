@@ -21,7 +21,7 @@ import {
   type Row,
 } from "./db.ts";
 import { AppError, ensure, str, integer, dateValue, datetime, scoped, liveTitle, ALL_STORES } from "./model.ts";
-import { buy, procure, receive, fulfill, refund } from "./commerce.ts";
+import { buy, procure, procurePreview, receive, fulfill, refund } from "./commerce.ts";
 import { campaign, retry } from "./messages.ts";
 import { storeTalk } from "./store-talk.ts";
 import { communityAction } from "./community.ts";
@@ -334,13 +334,46 @@ function setAllocation(user: Row, b: Row) {
     "본사가 배정한 상품만 변경할 수 있습니다.",
     403,
   );
+  const stock = integer(b.stock);
+  const enabled = b.enabled === false ? 0 : 1;
+  if (Object.hasOwn(b, "originalDate")) {
+    const originalDate = dateValue(b.originalDate);
+    const original = one(
+      "SELECT stock,closed FROM allocations WHERE productId=? AND storeId=? AND date=?",
+      pid, sid, originalDate,
+    );
+    ensure(original, "변경할 점포 배정이 없습니다.", 404);
+    ensure(original.stock === integer(b.originalStock), "잔여 재고가 변경되었습니다. 다시 열어 확인해 주세요.", 409);
+    if (date !== originalDate || b.addRound === true) {
+      ensure(date >= day(), "오늘 이후의 픽업일을 선택해 주세요.");
+      const product = one("SELECT deadline FROM products WHERE id=?", pid)!;
+      ensure(Date.parse(product.deadline) <= Date.parse(date + "T23:59:59+09:00"), "공구 마감 이후의 픽업일을 선택해 주세요.");
+      ensure(
+        !one("SELECT 1 FROM allocations WHERE productId=? AND storeId=? AND date=?", pid, sid, date),
+        "해당 픽업일에 배정이 이미 있습니다. 목록에서 해당 날짜를 수정해 주세요.",
+        409,
+      );
+      if (b.addRound !== true) {
+        const hasOrders = one(
+          "SELECT 1 FROM orders o JOIN items i ON i.orderId=o.id WHERE o.storeId=? AND o.date=? AND i.productId=?",
+          sid, originalDate, pid,
+        );
+        ensure(!original.closed && !hasOrders, "주문이나 발주 마감 기록이 있는 픽업일은 옮길 수 없습니다. 새 회차를 추가해 주세요.", 409);
+        run(
+          "UPDATE allocations SET date=?,stock=?,enabled=? WHERE productId=? AND storeId=? AND date=?",
+          date, stock, enabled, pid, sid, originalDate,
+        );
+        return {};
+      }
+    }
+  }
   run(
     "INSERT INTO allocations(productId,storeId,date,stock,enabled) VALUES(?,?,?,?,?) ON CONFLICT(productId,storeId,date) DO UPDATE SET stock=excluded.stock,enabled=excluded.enabled",
     pid,
     sid,
     date,
-    integer(b.stock),
-    b.enabled === false ? 0 : 1,
+    stock,
+    enabled,
   );
   return {};
 }
@@ -468,13 +501,17 @@ export function action(user: Row | undefined, b: Row): any {
       else insert("subscriptions", { userId: uid, broadcastId: b.broadcastId });
       return {};
     }
-    case "restock":
+    case "restock": {
+      const sid = user.role === "customer" ? b.entryStore : user.storeId || b.storeId;
+      const pid = str(b.productId);
       ensure(
-        one("SELECT id FROM products WHERE id=?", str(b.productId)),
-        "상품이 없습니다.",
+        sid && (!b.storeId || b.storeId === sid) &&
+          one("SELECT 1 FROM allocations WHERE storeId=? AND productId=?", sid, pid),
+        "이 상품을 신청할 점포를 확인해 주세요.",
       );
-      run("INSERT OR IGNORE INTO restocks VALUES(?,?)", uid, b.productId);
+      run("INSERT OR IGNORE INTO restocks(userId,productId,storeId) VALUES(?,?,?)", uid, pid, sid);
       return {};
+    }
     case "ticket": {
       const order = b.orderId
         ? one(
@@ -519,6 +556,8 @@ export function action(user: Row | undefined, b: Row): any {
       return setAllocation(user, b);
     case "store":
       return storeUpdate(user, b);
+    case "procurePreview":
+      return procurePreview(user, b);
     case "procure":
       return procure(user, b);
     case "receive":

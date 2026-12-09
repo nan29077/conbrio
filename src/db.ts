@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS procurements (id TEXT PRIMARY KEY,storeId TEXT,produc
 CREATE TABLE IF NOT EXISTS settlements (id TEXT PRIMARY KEY,storeId TEXT,groupId TEXT UNIQUE,date TEXT,handling INTEGER,extra INTEGER,reward INTEGER,adjustment INTEGER DEFAULT 0,total INTEGER,status TEXT);
 CREATE TABLE IF NOT EXISTS refunds (id TEXT PRIMARY KEY,orderId TEXT REFERENCES orders,productId TEXT,quantity INTEGER,status TEXT,amount INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY,userId TEXT,storeId TEXT,orderId TEXT,subject TEXT,body TEXT,reply TEXT DEFAULT '');
-CREATE TABLE IF NOT EXISTS restocks (userId TEXT,productId TEXT,PRIMARY KEY(userId,productId));
+CREATE TABLE IF NOT EXISTS restocks (userId TEXT,productId TEXT,storeId TEXT NOT NULL,PRIMARY KEY(userId,productId,storeId));
 CREATE TABLE IF NOT EXISTS subscriptions (userId TEXT,broadcastId TEXT,PRIMARY KEY(userId,broadcastId));
 CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY,storeId TEXT,userId TEXT,channel TEXT,purpose TEXT,body TEXT,status TEXT,reason TEXT,created TEXT,schedule TEXT,dedupe TEXT UNIQUE,attempts INTEGER DEFAULT 1,orderId TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS messageAttempts (id INTEGER PRIMARY KEY,messageId TEXT,status TEXT,reason TEXT,created TEXT);
@@ -168,6 +168,19 @@ for (const [table, field, definition] of [
       run("UPDATE stores SET latitude=37.735, longitude=126.754 WHERE id='garam'");
     }
   }
+}
+if (!rows("PRAGMA table_info(restocks)").some((c) => c.name === "storeId")) {
+  atomic(() => {
+    // 기존 신청은 이전 집계에 쓰인 단골 점포를 한 번만 기록한다.
+    db.exec(`
+      ALTER TABLE restocks RENAME TO legacyRestocks;
+      CREATE TABLE restocks (userId TEXT,productId TEXT,storeId TEXT NOT NULL,PRIMARY KEY(userId,productId,storeId));
+      INSERT INTO restocks(userId,productId,storeId)
+        SELECT r.userId,r.productId,coalesce(s.id,'') FROM legacyRestocks r
+        LEFT JOIN users u ON u.id=r.userId LEFT JOIN stores s ON s.id=u.favoriteStore;
+      DROP TABLE legacyRestocks;
+    `);
+  });
 }
 /** In-app notice shown in the customer's inbox (알림함). */
 export function notice(userId: string, title: string, body: string, link = "") {

@@ -357,12 +357,15 @@ export async function renderOps(root, data, helpers) {
   const storeChoices = stores
     .filter((s) => admin || same(s.id, u.storeId))
     .map((s) => [s.id, s.name]);
-  const sectionKey = location.hash.slice(1).split("/")[1] || "home";
+  const [, section = "home", detail] = location.hash.slice(1).split("/");
+  const sectionKey = section || "home";
   const canOpenSection = (key) => admin || !headquartersSections.has(key);
   const current =
     Object.hasOwn(sections, sectionKey) && canOpenSection(sectionKey)
       ? sectionKey
       : "home";
+  const pendingRefunds = refunds.filter((r) => ["pending", "requested"].includes(r.status));
+  const refundQueue = current === "orders" && detail === "refunds";
   // 권한 없는 메뉴 주소로 들어오면 화면과 주소를 대시보드로 맞춘다(서버 권한은 따로 검사한다).
   if (sectionKey !== current && location.hash.startsWith("#ops/"))
     history.replaceState(null, "", location.pathname + location.search + "#ops/home");
@@ -382,7 +385,7 @@ export async function renderOps(root, data, helpers) {
     return `<details class="op-nav-group"${keys.includes(current) ? " open" : ""}><summary>${text(title)}</summary><div class="op-nav">${links}</div></details>`;
   }).join("");
   root.innerHTML =
-    '<div class="ops"><div class="op-layout"><button class="op-veil" type="button" data-do="drawer" aria-label="메뉴 닫기"></button><aside class="op-side" id="operations-navigation"><div class="op-sidehead"><a class="op-brand" href="/" aria-label="콘브리오 홈"><img alt="콘브리오 CON BRIO" src="/media/wordmark.webp"></a><button type="button" class="op-side-close" data-do="drawer" aria-label="운영 메뉴 닫기" aria-controls="operations-navigation">' +
+    '<div class="ops"><div class="op-layout"><button class="op-veil" type="button" data-do="drawer" aria-label="메뉴 닫기" tabindex="-1"></button><aside class="op-side" id="operations-navigation" aria-label="운영 메뉴"><div class="op-sidehead"><a class="op-brand" href="/" aria-label="콘브리오 홈"><img alt="콘브리오 CON BRIO" src="/media/wordmark.webp"></a><button type="button" class="op-side-close" data-do="drawer" aria-label="운영 메뉴 닫기" aria-controls="operations-navigation">' +
     icon("close") + '</button></div>' +
     accountSummary +
     '<nav class="op-menu" aria-label="운영 메뉴">' +
@@ -403,7 +406,7 @@ export async function renderOps(root, data, helpers) {
         ? admin
           ? "본사 대시보드"
           : "점포 대시보드"
-        : sections[current][0],
+        : refundQueue ? "환불 대기" : sections[current][0],
     ) +
     "</h1><p>" +
     text(branch) +
@@ -421,6 +424,10 @@ export async function renderOps(root, data, helpers) {
   const scope = root.querySelector(".ops");
   const view = scope.querySelector(".op-view"),
     dlg = scope.querySelector("dialog");
+  const side = scope.querySelector(".op-side");
+  const menuButton = scope.querySelector(".op-hamb");
+  const closeMenu = side.querySelector(".op-side-close");
+  const mobileMenu = matchMedia("(max-width: 820px)");
   function open(title, html) {
     dlg.innerHTML =
       '<header class="op-cardhead"><h2 id="ops-dialog-title">' +
@@ -442,18 +449,23 @@ export async function renderOps(root, data, helpers) {
   function drawHome() {
     const paidOrders = orders.filter((o) => o.status !== "refunded");
     const openSettles = settlements.filter((s) => s.status !== "paid");
-    const incoming = sum(procurements, (p) =>
-      Math.max(0, p.ordered - p.received),
+    const uninspected = sum(procurements, (p) =>
+      Math.max(0, p.ordered - p.received - p.damaged - p.missing),
     );
+    const replacements = sum(procurements, (p) => p.damaged + p.missing);
+    const intake = [
+      ["미검수 수량", count(uninspected) + "개"],
+      ["파손 · 누락 수량", count(replacements) + "개"],
+    ];
     const figures = admin
       ? [
           ["전체 주문", count(orders.length) + "건"],
           ["결제 순액", won(sum(paidOrders, netAmount))],
-          ["입고 잔여", count(incoming) + "개"],
+          ...intake,
           ["정산 예정", won(sum(openSettles, (s) => s.total))],
         ]
       : [
-          ["입고 잔여", count(incoming) + "개"],
+          ...intake,
           [
             "준비할 픽업",
             count(grouped(orders.filter((o) => o.status === "paid"))) + "건",
@@ -485,9 +497,8 @@ export async function renderOps(root, data, helpers) {
       ["답변 대기 문의", tickets.filter((t) => !t.reply).length, "messages"],
       [
         "환불 요청",
-        refunds.filter((r) => ["pending", "requested"].includes(r.status))
-          .length,
-        "orders",
+        pendingRefunds.length,
+        "orders/refunds",
       ],
       [
         "미수령 묶음",
@@ -514,7 +525,8 @@ export async function renderOps(root, data, helpers) {
           '<div class="op-row"><strong>' +
           text(title) +
           "</strong>" +
-          nav(tab, n + "건 보기") +
+          '<a class="op-btn" href="#ops/' + tab + '" aria-label="' +
+          text(title + " " + n + "건 보기") + '">' + n + "건 보기</a>" +
           "</div>",
       )
       .join("");
@@ -765,7 +777,7 @@ export async function renderOps(root, data, helpers) {
         table(
           ["점포", "상품", "요청 내용"],
           requests.map((r) => [
-            text(storeName(r.storeId)),
+            text(r.storeId ? storeName(r.storeId) : "점포 미기록"),
             text(productName(r.productId)),
             text(r.body),
           ]),
@@ -816,7 +828,7 @@ export async function renderOps(root, data, helpers) {
     );
     const refundTable = table(
       ["주문", "상품", "수량", "사유", "처리 상태", "작업"],
-      refunds
+      (refundQueue ? pendingRefunds : refunds)
         .slice()
         .sort((a, b) => (a.status === "pending" ? -1 : 0) - (b.status === "pending" ? -1 : 0))
         .map((r) => [
@@ -832,7 +844,11 @@ export async function renderOps(root, data, helpers) {
               "</div>"
             : "—",
         ]),
+      refundQueue ? "처리 대기 중인 환불 요청이 없습니다." : "환불 처리 내역이 없습니다.",
     );
+    if (refundQueue) {
+      return card("처리 대기 요청", refundTable, nav("orders", "전체 주문 · 환불 보기"));
+    }
     return (
       card("픽업 확인", pickup) +
       card(
@@ -893,38 +909,11 @@ export async function renderOps(root, data, helpers) {
       mark(label(p.status)),
       button("receive", "검수 기록", p.id),
     ]);
-    const demand = new Map();
-    for (const order of orders.filter((o) => o.status === "paid")) {
-      for (const item of order.items) {
-        const supplier =
-          find(products, item.productId)?.supplier || "공급사 미정";
-        const key = JSON.stringify([supplier, item.productId, order.date]);
-        const row = demand.get(key) || {
-          supplier,
-          name: item.name,
-          date: order.date,
-          quantity: 0,
-        };
-        row.quantity += item.quantity - (item.refunded || 0);
-        demand.set(key, row);
-      }
-    }
-    const demandRows = [...demand.values()]
-      .filter((r) => r.quantity > 0)
-      .map((r) => [
-        text(r.supplier),
-        text(r.name),
-        text(date(r.date)),
-        text(count(r.quantity)),
-      ]);
     return (
       (admin
         ? card(
             "공급사 발주 확정",
-            table(
-              ["공급사", "주문 품목", "수령일", "준비할 수량"],
-              demandRows,
-            ) +
+            note("점포를 선택하면 새로 발주할 품목과 수량을 확인할 수 있습니다.") +
               form(
                 "procureConfirm",
                 field(
@@ -958,7 +947,7 @@ export async function renderOps(root, data, helpers) {
         table(
           ["픽업점", "품목", "요청"],
           requests.map((r) => [
-            text(storeName(r.storeId)),
+            text(r.storeId ? storeName(r.storeId) : "점포 미기록"),
             text(productName(r.productId)),
             text(r.body),
           ]),
@@ -1510,7 +1499,7 @@ export async function renderOps(root, data, helpers) {
   };
   view.innerHTML = panels[current]();
   if (current === "members") drawMembers();
-  if (current === "orders") drawOrders();
+  if (current === "orders" && !refundQueue) drawOrders();
   if (current === "settlements") drawSettlements();
   if (current === "leads") drawLeads();
   const fixedKst = (iso) =>
@@ -1827,7 +1816,7 @@ export async function renderOps(root, data, helpers) {
       ) +
       compareFields +
       (p
-        ? '<label class="op-check op-wide"><input type="checkbox" name="editAllocations">점포 배정과 지정일의 재고도 변경</label>'
+        ? '<label class="op-check op-wide"><input type="checkbox" name="editAllocations">지정일의 점포 배정과 재고도 설정</label>'
         : "") +
       '<div class="op-wide op-fields" data-allocation-fields' +
       (p ? " hidden" : "") +
@@ -1854,12 +1843,18 @@ export async function renderOps(root, data, helpers) {
       a = p.allocations.find(
         (item) => same(item.storeId, sid) && item.date === pickupDate,
       );
+    const total = sum(p.allocations.filter((item) => same(item.storeId, sid)), (item) => item.stock);
     open(
       "점포 배정 · " + p.name,
+      note("주문이나 발주 마감 기록이 있는 회차는 픽업일을 옮길 수 없습니다. 필요한 경우 새 회차를 추가하세요.") +
       form(
         "allocation",
         hidden("productId", pid) +
           hidden("storeId", sid) +
+          hidden("originalDate", a.date) +
+          hidden("originalStock", a.stock) +
+          hidden("currentTotal", total) +
+          field("작업", select("addRound", [["no", "기존 배정 수정"], ["yes", "새 픽업 회차 추가"]])) +
           field(
             "판매 가능 상태",
             select(
@@ -1872,10 +1867,25 @@ export async function renderOps(root, data, helpers) {
             ),
           ) +
           field("잔여 재고", number("stock", a.stock)) +
-          field("픽업일", input("date", a.date, "date")),
+          field("픽업일", input("date", a.date, "date")) +
+          `<p class="op-wide op-notice" data-allocation-summary aria-live="polite"></p>`,
         "점포 배정 저장",
       ),
     );
+    drawAllocationSummary(dlg.querySelector('form[data-form="allocation"]'));
+  }
+  function drawAllocationSummary(frm) {
+    const fields = frm.elements;
+    const currentTotal = Number(fields.currentTotal.value);
+    const original = Number(fields.originalStock.value);
+    const stock = Number(fields.stock.value);
+    const add = fields.addRound.value === "yes";
+    const moving = fields.date.value && fields.date.value !== fields.originalDate.value;
+    const updated = currentTotal + stock - (add ? 0 : original);
+    const change = add ? "기존 픽업일을 유지하고 새 회차를 추가합니다."
+      : moving ? "기존 픽업일의 배정을 새 날짜로 옮깁니다." : "선택한 픽업일의 배정을 수정합니다.";
+    frm.querySelector("[data-allocation-summary]").textContent =
+      `${change} 점포 배정 잔여 합계는 ${count(currentTotal)}개에서 ${count(updated)}개로 바뀝니다.`;
   }
   function receiveForm(id) {
     const p = find(procurements, id);
@@ -2656,16 +2666,24 @@ export async function renderOps(root, data, helpers) {
       note(body) + form(action, inputs, caption, button("close", "돌아가기")),
     );
   }
-  function drawer() {
-    const side = scope.querySelector(".op-side"),
-      showing = side.classList.toggle("open");
+  function drawer(showing = !side.classList.contains("open")) {
+    side.classList.toggle("open", showing);
     scope.querySelector(".op-veil").classList.toggle("open", showing);
-    scope
-      .querySelector(".op-hamb")
-      .setAttribute("aria-expanded", String(showing));
-    if (showing) side.querySelector(".op-side-close").focus();
-    else scope.querySelector(".op-hamb").focus();
+    scope.querySelector(".op-body").inert = showing;
+    menuButton.setAttribute("aria-expanded", String(showing));
+    if (showing) {
+      side.setAttribute("role", "dialog");
+      side.setAttribute("aria-modal", "true");
+      closeMenu.focus();
+    } else {
+      side.removeAttribute("role");
+      side.removeAttribute("aria-modal");
+      if (mobileMenu.matches) menuButton.focus();
+    }
   }
+  mobileMenu.addEventListener("change", ({ matches }) => {
+    if (!matches && side.classList.contains("open")) drawer(false);
+  }, { signal });
   function error(target, msg) {
     const status =
       target.querySelector(".op-feedback") ||
@@ -3013,6 +3031,11 @@ export async function renderOps(root, data, helpers) {
           if (k in obj) obj[k] = Number(obj[k]);
         for (const k of ["enabled", "invited", "disabled", "approved"])
           if (k in obj) obj[k] = obj[k] === "yes";
+        if (action === "allocation") {
+          obj.originalStock = Number(obj.originalStock);
+          obj.addRound = obj.addRound === "yes";
+          delete obj.currentTotal;
+        }
         for (const k of ["deadline", "start", "schedule"])
           if (obj[k]) obj[k] = isoKst(obj[k]);
         if (action === "product") {
@@ -3068,13 +3091,20 @@ export async function renderOps(root, data, helpers) {
             if (/^offer(?:Price|Limit)\d+$/.test(name)) delete obj[name];
         }
         if (action === "procureConfirm") {
-          return confirmed(
-            "procure",
+          const { demand, revision } = await post("procurePreview", obj);
+          const total = sum(demand, (row) => row.ordered);
+          return open(
             "공구 마감 · 발주 확정",
-            storeName(obj.storeId) +
-              "의 판매 회차를 마감하고 주문 수량을 공급사별 발주에 반영합니다.",
-            obj,
-            "마감 후 발주 확정",
+            facts([["선택한 점포", storeName(obj.storeId)], ["신규 발주 수량", count(total) + "개"]]) +
+              table(
+                ["점포", "공급사", "주문 품목", "수령일", "발주 수량"],
+                demand.map((row) => [
+                  text(storeName(row.storeId)), text(row.supplier), text(row.name),
+                  text(date(row.date)), text(count(row.ordered)),
+                ]),
+                "새로 발주할 품목이 없습니다.",
+              ) +
+              (total ? form("procure", hidden("storeId", obj.storeId) + hidden("revision", revision), "마감 후 발주 확정") : ""),
           );
         }
         if (action === "procure") {
@@ -3164,6 +3194,8 @@ export async function renderOps(root, data, helpers) {
   scope.addEventListener(
     "input",
     (event) => {
+      if (event.target.form?.dataset.form === "allocation")
+        drawAllocationSummary(event.target.form);
       if (event.target.matches('select[name="font"]')) {
         const chosen = (data.ops.fonts || []).find((font) => font.id === event.target.value);
         const sample = event.target.form.querySelector(".op-font-sample");
@@ -3226,12 +3258,18 @@ export async function renderOps(root, data, helpers) {
   scope.addEventListener(
     "keydown",
     (event) => {
-      if (
-        event.key === "Escape" &&
-        !dlg.open &&
-        scope.querySelector(".op-side.open")
-      )
-        drawer();
+      if (dlg.open || !side.classList.contains("open")) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        drawer(false);
+      }
+      if (event.key !== "Tab") return;
+      const focusable = [...side.querySelectorAll('a[href], button:not(:disabled), summary')]
+        .filter((el) => el.getClientRects().length && (el.matches("summary") || !el.closest("details:not([open])")));
+      const first = focusable[0], last = focusable.at(-1);
+      if (event.shiftKey ? event.target !== first : event.target !== last) return;
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
     },
     { signal },
   );

@@ -323,20 +323,36 @@ export function buy(user: Row, input: Row, commit: boolean) {
   });
   return result;
 }
-export function procure(user: Row, input: Row) {
+function procurementDemand(user: Row, input: Row) {
   ensure(user.role === "admin", "본사에서 발주를 확정할 수 있습니다.", 403);
   const sid = input.storeId ? str(input.storeId) : "";
-  const demand = rows(
+  ensure(!sid || one("SELECT id FROM stores WHERE id=?", sid), "발주할 점포를 확인해 주세요.");
+  return rows(
     `SELECT o.storeId,o.date,i.productId,p.name,p.supplier,p.deadline,p.unitCost,sum(i.quantity-i.refunded) AS ordered
  FROM orders o JOIN items i ON o.id=i.orderId JOIN products p ON p.id=i.productId
- WHERE o.status='paid' AND (?='' OR o.storeId=?) GROUP BY o.storeId,o.date,i.productId`,
+ WHERE o.status='paid' AND (?='' OR o.storeId=?) AND NOT EXISTS (
+   SELECT 1 FROM procurements po WHERE po.storeId=o.storeId AND po.date=o.date AND po.productId=i.productId
+ ) GROUP BY o.storeId,o.date,i.productId HAVING ordered>0 ORDER BY o.storeId,o.date,p.supplier,p.name`,
     sid,
     sid,
-  );
+  ).filter((d) => input.close || Date.parse(d.deadline) <= Date.now());
+}
+export function procurePreview(user: Row, input: Row) {
+  const demand = procurementDemand(user, { ...input, close: true });
+  return {
+    demand: demand.map(({ storeId, date, name, supplier, ordered }) => ({ storeId, date, name, supplier, ordered })),
+    revision: procurementRevision(demand),
+  };
+}
+function procurementRevision(demand: Row[]) {
+  return createHash("sha256").update(JSON.stringify(demand)).digest("hex");
+}
+export function procure(user: Row, input: Row) {
+  const demand = procurementDemand(user, input);
+  if (Object.hasOwn(input, "revision"))
+    ensure(input.revision === procurementRevision(demand), "발주 수량이 바뀌었습니다. 확인창을 닫고 다시 조회해 주세요.", 409);
   let count = 0;
   for (const d of demand) {
-    if (!d.ordered || (!input.close && Date.parse(d.deadline) > Date.now()))
-      continue;
     run(
       "UPDATE allocations SET closed=1 WHERE storeId=? AND productId=? AND date=?",
       d.storeId,
@@ -462,7 +478,7 @@ export function fulfill(user: Row, b: Row) {
       409,
     );
     for (const item of rows(
-      "SELECT productId,sum(quantity-refunded) AS n FROM items i JOIN orders o ON o.id=i.orderId WHERE groupId=? AND o.status='paid' GROUP BY productId",
+      "SELECT productId,sum(quantity-refunded) AS n FROM items i JOIN orders o ON o.id=i.orderId WHERE groupId=? AND o.status='paid' GROUP BY productId HAVING n>0",
       group.id,
     )) {
       const po = one(
