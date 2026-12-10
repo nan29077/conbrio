@@ -216,7 +216,7 @@ function editBroadcast(user: Row, b: Row) {
     ? b.productIds.map((p: unknown) => str(p))
     : (JSON.parse(show.productIds) as string[]);
   // 하루 한 방송, 상품 20~30개, 지난 시각·판매 기간 밖 상품 금지(src/access.ts).
-  checkBroadcast(productIds, start, show.id, Date.parse(start) !== Date.parse(show.start));
+  checkBroadcast(productIds, start, show.id, Date.parse(start) !== Date.parse(show.start), show.start);
   for (const o of rows("SELECT productId FROM offers WHERE broadcastId=?", show.id))
     if (!productIds.includes(o.productId))
       run("DELETE FROM offers WHERE broadcastId=? AND productId=?", show.id, o.productId);

@@ -221,3 +221,21 @@ test("기존 재공구 신청은 현재 지점을 한 번 기록하고 서버 �
   await restarted.act("login", { role: "customer" });
   assert.equal((await restarted.state("garam")).requests[0].storeId, "unjeong");
 });
+
+test("방송일을 그대로 둔 편성 수정은 하루 한 방송 검사에 막히지 않고, 주문·정산 CSV는 한글로 내려간다", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const admin = f.client();
+  await admin.act("login", { role: "admin" });
+  const show = (await admin.state()).broadcasts.find((b) => b.id === "today");
+  // 시연 데이터는 같은 날 생방송 회차(citrus)가 함께 있다. 날짜를 유지한 상품 수정은 허용한다.
+  await admin.act("broadcastEdit", { broadcastId: "today", start: show.start, productIds: ["1", "3"] });
+  assert.deepEqual((await admin.state()).broadcasts.find((b) => b.id === "today").productIds, ["1", "3"]);
+  const orders = await (await admin.get("/api/orders.csv")).text();
+  assert.match(orders, /"운정 산내점"/);
+  assert.match(orders, /"결제 완료"/);
+  assert.doesNotMatch(orders, /T\d\d:\d\d:\d\dZ/);
+  const settlements = await (await admin.get("/api/settlements.csv")).text();
+  assert.match(settlements.split("\r\n")[0], /"정산 ID".*"상태","점포명"/);
+  assert.match(settlements, /"지급 완료"/);
+});

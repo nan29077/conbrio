@@ -356,6 +356,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         (typeof v === "string" && /^[=+@\-\t\r]/.test(v) ? "'" : "") +
         String(v ?? "").replaceAll('"', '""') +
         '"';
+      // 표계산 프로그램에서 바로 읽히도록 픽업점은 이름, 상태는 운영 화면과 같은 한글로 내보낸다.
+      const orderStateNames: Record<string, string> = { paid: "결제 완료", ready: "픽업 준비", picked: "수령 완료", missed: "미수령", refunded: "환불 완료" };
+      // 결제시각은 한국 시각(YYYY-MM-DD HH:MM)으로 적는다.
+      const koreaTime = (iso: unknown) => {
+        const t = Date.parse(String(iso ?? ""));
+        return Number.isFinite(t) ? new Date(t + 9 * 3600000).toISOString().slice(0, 16).replace("T", " ") : String(iso ?? "");
+      };
       const head = ["결제번호", "구매회원", "픽업점", "수령일", "수령번호", "품목", "결제액", "상태", "결제시각"];
       res.writeHead(200, {
         "Content-Type": "text/csv; charset=utf-8",
@@ -370,13 +377,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
               [
                 o.id,
                 o.customer,
-                o.storeId,
+                o.storeName || o.storeId,
                 o.date,
                 o.code,
                 o.items.map((i: any) => i.name + " x" + i.quantity).join(" / "),
                 o.total,
-                o.status,
-                o.created,
+                orderStateNames[o.status] || o.status,
+                koreaTime(o.created),
               ]
                 .map(csv)
                 .join(","),
@@ -435,6 +442,14 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
             "total",
             "status",
           ];
+      // 머리글·상태는 운영자가 읽는 한글로, 식별자 열(ID)은 대사용으로 그대로 둔다.
+      const settlementLabels: Record<string, string> = {
+        id: "정산 ID", supplier: "공급사", storeId: "점포 ID", groupId: "수령 묶음 ID", date: "수령일", name: "상품",
+        quantity: "양품 수량", unitCost: "공급 단가", handling: "기본 보상", extra: "추가 결제 취급비", reward: "최초 유입 보상",
+        shareRate: "가맹 배분률(%)", shareBase: "배분 기준액", shareAmount: "가맹 배분액", adjustment: "조정액", total: "정산액", status: "상태",
+      };
+      const settlementStates: Record<string, string> = { pending: "승인 대기", approved: "승인", hold: "보류", paid: "지급 완료" };
+      const storeNames = new Map(rows("SELECT id,name FROM stores").map((x) => [x.id, x.name]));
       const csv = (v: unknown) =>
         '"' +
         (typeof v === "string" && /^[=+@\-\t\r]/.test(v) ? "'" : "") +
@@ -448,8 +463,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       res.end(
         "\ufeff" +
           [
-            keys.map(csv).join(","),
-            ...records.map((r) => keys.map((k) => csv(r[k])).join(",")),
+            [...keys.map((k) => settlementLabels[k] || k), "점포명"].map(csv).join(","),
+            ...records.map((r) =>
+              [
+                ...keys.map((k) => (k === "status" ? settlementStates[r.status] || r.status : r[k])),
+                storeNames.get(r.storeId) || "",
+              ].map(csv).join(","),
+            ),
           ].join("\r\n"),
       );
       return;

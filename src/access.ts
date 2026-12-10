@@ -118,6 +118,7 @@ export function checkBroadcast(
   start: string,
   exceptId = "",
   startChanged = true,
+  previousStart = "",
 ) {
   ensure(
     Array.isArray(productIds) &&
@@ -153,9 +154,12 @@ export function checkBroadcast(
       ids.length >= LIVE_MIN,
       `한 방송에는 상품 ${LIVE_MIN}~${LIVE_MAX}개를 소개합니다. 지금 ${ids.length}개를 선택했습니다.`,
     );
-  const sameDay = rows("SELECT id,start FROM broadcasts WHERE id!=?", exceptId).filter(
-    (b) => kstDay(b.start) === kstDay(start),
-  );
+  // 방송일을 그대로 두는 수정은 하루 한 방송 검사를 다시 하지 않는다(이미 편성된 날짜의 상품·제목만 고칠 수 있게).
+  const sameDay = previousStart && kstDay(previousStart) === kstDay(start)
+    ? []
+    : rows("SELECT id,start FROM broadcasts WHERE id!=?", exceptId).filter(
+        (b) => kstDay(b.start) === kstDay(start),
+      );
   ensure(
     !sameDay.length,
     "라이브는 하루 한 방송입니다. 이 날짜에는 이미 편성된 방송이 있습니다.",
