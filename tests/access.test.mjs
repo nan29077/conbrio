@@ -207,3 +207,24 @@ test("프로필 설정은 '다음에'로 미룰 수 있다", async (t) => {
   assert.match(s.user.socialAddress, /네이버/);
   await c.act("choosePickup", { storeId: "unjeong" });
 });
+
+test("구매 회원은 들어오지 않은 점포를 단골로 지정할 수 없고, 깨진 쿠키·주소·출처는 500 없이 거절한다", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const c = browser(f.base);
+  await c.visit("/?store=unjeong");
+  await c.act("signup", { username: "favcheck", password: "password123", name: "단골확인" });
+  await c.act("favorite", { storeId: "garam" }, 403);
+  await c.act("favorite", { storeId: "unjeong" });
+  assert.equal((await c.state()).user.favoriteStore, "unjeong");
+  const badCookie = await fetch(f.base + "/api/state", { headers: { cookie: "x=%E0%A4%A" } });
+  assert.equal(badCookie.status, 200);
+  const badPath = await fetch(f.base + "/%E0%A4%A");
+  assert.equal(badPath.status, 404);
+  const badOrigin = await fetch(f.base + "/api/action", {
+    method: "POST",
+    headers: { origin: "null", "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "lead" }),
+  });
+  assert.equal(badOrigin.status, 403);
+});

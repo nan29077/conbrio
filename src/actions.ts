@@ -97,6 +97,10 @@ export function authorize(
       username,
     );
     if (b.action === "signin") {
+      // 오래된 실패 기록은 지워 메모리가 계속 늘지 않게 한다.
+      if (signinFailures.size > 1000)
+        for (const [name, t] of signinFailures)
+          if (Date.now() - t.since > SIGNIN_LOCK_MS) signinFailures.delete(name);
       const tries = signinFailures.get(username);
       ensure(
         !tries || tries.count < SIGNIN_LIMIT || Date.now() - tries.since > SIGNIN_LOCK_MS,
@@ -118,7 +122,7 @@ export function authorize(
       uid = credential.userId;
     } else {
       ensure(!credential, "이미 사용 중인 아이디입니다.", 409);
-      const code = b.code?.trim();
+      const code = typeof b.code === "string" ? b.code.trim() : "";
       const invited = code ? invitation(code) : false;
       ensure(!code || invited, "유효한 초대 코드를 확인해 주세요.");
       // 가입 점포는 초대 코드의 점포나 가맹점 링크·QR로 들어온 점포만 인정한다.

@@ -123,7 +123,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const cookies = Object.fromEntries(
       (req.headers.cookie || "").split(";").map((c) => {
         const [k, ...v] = c.trim().split("=");
-        return [k, decodeURIComponent(v.join("="))];
+        // 깨진 쿠키 값 하나 때문에 모든 요청이 500으로 막히지 않게 한다.
+        try {
+          return [k, decodeURIComponent(v.join("="))];
+        } catch {
+          return [k, ""];
+        }
       }),
     );
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -131,6 +136,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
     res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), payment=()");
+    if (configuredOrigin.startsWith("https:"))
+      res.setHeader("Strict-Transport-Security", "max-age=15552000");
     if (mobile) {
       ensure(
         req.headers.host === new URL(origin).host,
@@ -241,7 +249,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
     if (path === "/api/action" && req.method === "POST") {
       if (req.headers.origin) {
-        const from = new URL(req.headers.origin);
+        // 'null' 같은 잘못된 Origin은 500이 아니라 출처 거부(403)로 처리한다.
+        const from = URL.canParse(req.headers.origin) ? new URL(req.headers.origin) : null;
+        ensure(from, "요청 출처를 확인해 주세요.", 403);
         ensure(
           from.origin === origin || from.origin === shareOrigin ||
             (demo &&
@@ -266,6 +276,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         run("UPDATE users SET favoriteStore=?,preferredPickup=?,needsPickup=0 WHERE id=?",b.storeId,b.storeId,user.id);
         res.setHeader("Set-Cookie",cookie("entry",b.storeId,7776000));
         reply(res,200,{ok:true});return;
+      }
+      if (b.action === "favorite" && user?.role === "customer") {
+        // 단골 점포도 가맹점 링크·QR·초대 코드로 들어온 점포만 지정할 수 있다(가맹점 귀속·발송 대상 보호).
+        ensure(allowedStores(user,cookies).includes(String(b.storeId || "")),"가맹점에서 받은 링크나 QR, 초대 코드로 들어온 점포만 선택할 수 있어요.",403);
       }
       if (["buyerConsent", "buyerSetup", "buyerLater"].includes(b.action)) {
         reply(res, 200, { ok: true, ...atomic(() => onboardAction(user, b)) });
@@ -618,7 +632,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       res.end(req.method === "HEAD" ? undefined : html);
       return;
     }
-    const asset = resolve(publicDir, "." + decodeURIComponent(path));
+    let decoded = "";
+    try {
+      decoded = decodeURIComponent(path);
+    } catch {
+      throw new AppError(404, "페이지를 찾을 수 없습니다.");
+    }
+    const asset = resolve(publicDir, "." + decoded);
     ensure(
       asset.startsWith(publicDir + sep) &&
         types[extname(asset)] &&
