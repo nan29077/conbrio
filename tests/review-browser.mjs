@@ -87,7 +87,7 @@ export async function verifyReviewFlows(browser) {
       await ops.getByRole("link", { name: "환불 요청 1건 보기" }).click();
       await ops.getByRole("heading", { name: "환불 대기" }).waitFor();
       assert.equal(await ops.locator(".op-table tbody tr").count(), 1);
-      assert.match(await ops.locator(".op-table tbody").innerText(), new RegExp(next.id));
+      await ops.locator(`.op-table tbody [title="${next.id}"]`).getByText(next.id.slice(6, 14).toUpperCase(), { exact: true }).waitFor();
       if (role === "owner") {
         await ops.goto(server.base + "/#ops/products");
         const row = ops.locator('[data-do="allocation"][data-id^="6|unjeong|"]').first();

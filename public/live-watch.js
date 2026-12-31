@@ -71,7 +71,7 @@ export function watchMarkup(c) {
     schedule: data.broadcasts
       .map(
         (r) =>
-          `<a class="w-sched${r.id === b.id ? " on" : ""}" href="#live/${encodeURIComponent(r.id)}/watch"><span class="w-sched-state${r.state === "live" ? " live" : ""}">${esc(stateName[r.state] || "")}</span><strong>${esc(r.title)}</strong><small>${timeLabel(r.start)} · 상품 ${r.productIds.length}개</small></a>`,
+          `<a class="w-sched${r.id === b.id ? " on" : ""}" href="#live/${encodeURIComponent(r.id)}/watch"><span class="w-sched-state${r.state === "live" ? " live" : ""}">${esc(["scheduled", "rehearsal"].includes(r.state) && Date.parse(r.start) <= Date.now() ? "곧 시작" : stateName[r.state] || "")}</span><strong>${esc(r.title)}</strong><small>${timeLabel(r.start)} · 상품 ${r.productIds.length}개</small></a>`,
       )
       .join(""),
     intro: `<h3>${svg(ico.info, 13)} 라이브 소개</h3><div class="w-card"><p>콘브리오 본사가 직접 고른 제철 상품을 번호 순서대로 소개합니다. 모든 가맹점 콘브리오몰에서 함께 보는 방송이고, 주문한 상품은 <strong>${esc(store().name)}</strong>에서 받습니다.</p></div>
@@ -150,10 +150,49 @@ export function watchMarkup(c) {
 </div>`;
 }
 
+/**
+ * 같은 방송을 보는 동안 재고·가격·알림·장바구니만 제자리에서 바꾼다.
+ * 영상, 열어 둔 탭, 쓰던 채팅은 그대로 둔다. 구성이 달라 맞출 수 없으면 false를 돌려준다.
+ */
+export function patchLive(live, html) {
+  const box = document.createElement("template");
+  box.innerHTML = html;
+  const next = box.content.querySelector(live.matches(".watch") ? ".watch" : ".lobby");
+  if (!next) return false;
+  const pairs = [];
+  for (const sel of [
+    ".w-pane-products", ".w-pane-schedule", ".w-store", ".w-stats > div:nth-child(2)", ".w-alarm", ".w-products-btn",
+    "template[data-live-card]", ".lb-card", ".lb-head > .lb-alarm", ".lb-count", 'a[href="#cart"]',
+  ]) {
+    const from = [...live.querySelectorAll(sel)], to = [...next.querySelectorAll(sel)];
+    if (from.length !== to.length) return false;
+    from.forEach((el, i) => pairs.push([el, to[i]]));
+  }
+  for (const [el, fresh] of pairs) {
+    for (const { name, value } of fresh.attributes) if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+    if (el.innerHTML !== fresh.innerHTML) el.innerHTML = fresh.innerHTML;
+  }
+  // 소개 상품 칸은 다음 채팅 조회 때 새 가격으로 다시 채운다.
+  delete live.dataset.featured;
+  return true;
+}
+
 const sheetTitles = { products: "방송 상품", schedule: "방송 편성", intro: "라이브 소개", benefits: "라이브 혜택" };
 
 if (typeof document !== "undefined" && !window.__liveWatch) {
   window.__liveWatch = true;
+  // 버튼 그림은 영상의 실제 상태를 따른다(자동재생이 막히거나 영상이 끝난 때도 맞는다).
+  const syncControls = ({ target: video }) => {
+    const watch = video.matches?.("video") && video.closest(".watch");
+    if (!watch) return;
+    for (const m of watch.querySelectorAll("[data-watch-play]")) m.querySelector("svg").outerHTML = svg(video.paused ? ico.play : ico.pause, 18);
+    for (const m of watch.querySelectorAll("[data-watch-mute]")) {
+      m.querySelector("svg").outerHTML = svg(video.muted ? ico.mute : ico.sound, 18);
+      const label = m.querySelector("small");
+      if (label) label.textContent = video.muted ? "소리끔" : "소리";
+    }
+  };
+  for (const type of ["play", "pause", "volumechange", "loadeddata"]) document.addEventListener(type, syncControls, true);
   document.addEventListener("click", (event) => {
     const watch = event.target.closest?.(".watch");
     if (!watch) return;
@@ -188,11 +227,6 @@ if (typeof document !== "undefined" && !window.__liveWatch) {
       const video = watch.querySelector("video");
       if (!video) return;
       video.muted = !video.muted;
-      for (const m of watch.querySelectorAll("[data-watch-mute]")) {
-        m.querySelector("svg").outerHTML = svg(video.muted ? ico.mute : ico.sound, 18);
-        const label = m.querySelector("small");
-        if (label) label.textContent = video.muted ? "소리끔" : "소리";
-      }
       return;
     }
     if (event.target.closest("[data-watch-play]")) {
@@ -200,7 +234,6 @@ if (typeof document !== "undefined" && !window.__liveWatch) {
       if (!video) return;
       if (video.paused) video.play().catch(() => {});
       else video.pause();
-      for (const m of watch.querySelectorAll("[data-watch-play]")) m.querySelector("svg").outerHTML = svg(video.paused ? ico.play : ico.pause, 18);
       return;
     }
     // 뒤로: 라이브 대문(#live/<id>)으로 간다(링크 그대로).

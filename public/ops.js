@@ -836,7 +836,7 @@ export async function renderOps(root, data, helpers) {
         .slice()
         .sort((a, b) => (a.status === "pending" ? -1 : 0) - (b.status === "pending" ? -1 : 0))
         .map((r) => [
-          text(r.orderId),
+          '<span title="' + text(r.orderId) + '">' + text(orderNo(r.orderId)) + "</span>",
           text(productName(r.productId)),
           text(r.quantity),
           text(r.reason || "—") + (r.answer ? "<br><small>답변 · " + text(r.answer) + "</small>" : ""),
@@ -1137,7 +1137,7 @@ export async function renderOps(root, data, helpers) {
         (!wallet.promoReady?note("공동구매 브랜드 메시지 채널 연결이 필요합니다."):"")+
         '</section><section><h3>픽업 준비 알림톡</h3>'+
         (!wallet.pickupReady?note("픽업 알림톡 템플릿 연결이 필요합니다."):readyOrders.length?
-          campaign("ready",field("준비 완료 주문",select("orderId",readyOrders.map(o=>[o.id,o.customer+" · "+o.id]))),"픽업 안내 대상 확인"):note("픽업 준비가 완료된 주문이 없습니다."))+
+          campaign("ready",field("준비 완료 주문",select("orderId",readyOrders.map(o=>[o.id,o.customer+" · "+orderNo(o.id)]))),"픽업 안내 대상 확인"):note("픽업 준비가 완료된 주문이 없습니다."))+
         '</section></div>')+card("충전 내역",table(["신청일","충전 건수","처리 상태"],topups))+
         card("발송 내역",table(["접수 시각","발송 내용","상태","건수"],batches))+
         (wallet.uncertain.length ? card("대행사 접수 확인", wallet.uncertain.map(d=>form("talkReconcile",
@@ -1194,7 +1194,7 @@ export async function renderOps(root, data, helpers) {
                   facts([
                     ["작성 회원", memberName(t.userId)],
                     ["문의 내용", t.body],
-                    ["결제 번호", t.orderId || "—"],
+                    ["결제 번호", orderNo(t.orderId) || "—"],
                     ["답변", t.reply || "—"],
                   ]) +
                   button("reply", "답변 작성", t.id) +
@@ -1637,7 +1637,7 @@ export async function renderOps(root, data, helpers) {
       .map(
         (x) =>
           '<div class="op-row"><div>결제 ' +
-          text(x.id) +
+          text(orderNo(x.id)) +
           " · " +
           text(won(x.total)) +
           "<small>" +
@@ -1655,7 +1655,7 @@ export async function renderOps(root, data, helpers) {
         ? button("requestRefund", "환불 요청", o.id)
         : "";
     open(
-      "결제 " + o.id,
+      "결제 " + orderNo(o.id),
       facts([
         ["구매 회원", o.customer],
         ["픽업점", storeName(o.storeId)],
@@ -1683,7 +1683,7 @@ export async function renderOps(root, data, helpers) {
     const p = find(products, id),
       alloc = p?.allocations[0];
     const comparison = p?.comparison || null;
-    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const tomorrow = fixedKst(Date.now() + 86400000).slice(0, 10);
     const optionFields =
       field(
         "옵션 그룹명 (선택)",
@@ -2567,7 +2567,7 @@ export async function renderOps(root, data, helpers) {
           "orderId",
           [
             ["", "해당 없음"],
-            ...orders.map((o) => [o.id, o.customer + " · " + o.id]),
+            ...orders.map((o) => [o.id, o.customer + " · " + orderNo(o.id)]),
           ],
           orderId,
         ),

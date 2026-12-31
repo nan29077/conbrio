@@ -355,7 +355,7 @@ html[data-building-style="yeonnam"] {--brio-forest:#24464d;--brio-cream:#e8efee;
 .shop .subpage .panel,.shop .account-card,.shop .calendar-box,.shop .location-card,.shop-dialog:not(.brio-drawer) {background-color:var(--brio-surface);border-color:var(--brio-rule)}
 .shop .account-shell,.shop .account-art,.shop .account-roles a[aria-current],.shop .bottom-nav {background-color:var(--brio-tint)}
 .shop .account-card h1,.shop .page-head h1,.shop .card-meta,.shop .price strong {color:var(--brio-forest)}
-.shop .btn.primary,.partner-inquiry button[type=submit],.partner-head .partner-contact {background:var(--brio-forest);color:var(--brio-surface)}
+.shop .btn.primary,.partner-inquiry form button,.partner-head .partner-contact {background:var(--brio-forest);color:var(--brio-surface)}
 .shop .chip.active,.shop .account-join,.shop .account-roles a[aria-current]{color:var(--brio-forest)}
 .partner-inquiry,.partner-head,.shop .mobile-dock .bottom-nav {background:var(--brio-surface);color:var(--brio-text)}
 .partner-slide {background-color:var(--brio-cream)}

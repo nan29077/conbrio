@@ -36,10 +36,18 @@ export function chatList(user: Row | undefined, broadcastId: string, after = 0, 
       new Date(Date.now() - 30 * 60000).toISOString(),
     ).map((r) => r.userId),
   ).size;
+  // 화면에 이미 떠 있는 채팅을 본사가 숨기면 시청자 화면에서도 지울 수 있게 번호만 알려준다.
+  const removed = admin || !after ? [] : rows(
+    "SELECT id FROM chats WHERE broadcastId=? AND hidden=1 AND id<=? ORDER BY id DESC LIMIT ?",
+    broadcastId,
+    after,
+    chatLimit,
+  ).map((c) => c.id);
   return {
     state: show.state,
     open: ["live", "paused"].includes(show.state),
     chats: list,
+    removed,
     pinned: pinned || null,
     talkers: viewers,
     // 시청 화면은 채팅과 함께 소개 상품을 받아, 새로고침 없이 ‘지금 소개 중’을 바꾼다.

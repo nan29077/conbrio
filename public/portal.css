@@ -756,7 +756,7 @@ html:has(.nav-drawer[open]) {
   line-height: 1.55;
 }
 .partner-inquiry .inquiry-agree a {
-  color: #d3e3bc;
+  color: #21422e;
 }
 @media (max-width: 600px) {
   .partner-inquiry .inquiry-row {

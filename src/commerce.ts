@@ -293,6 +293,7 @@ export function buy(user: Row, input: Row, commit: boolean) {
         quantity: l.quantity,
         price: l.price,
         liveSale: +(l.priceType === "live"),
+        broadcastId: l.priceType === "live" ? l.broadcastId : "",
         lineDiscount: l.discount,
       });
     }
@@ -656,7 +657,7 @@ export function refund(user: Row, b: Row) {
     o.id,
     r.productId,
   );
-  if (o.status === "paid")
+  if (o.status === "paid") {
     run(
       "UPDATE allocations SET stock=stock+? WHERE productId=? AND storeId=? AND date=? AND closed=0",
       r.quantity,
@@ -664,6 +665,15 @@ export function refund(user: Row, b: Row) {
       o.storeId,
       o.date,
     );
+    // 라이브 특가로 산 수량은 회차 판매 한도에도 돌려놓아 다른 고객이 살 수 있게 한다.
+    if (i.liveSale && i.broadcastId)
+      run(
+        "UPDATE offers SET sold=max(0,sold-?) WHERE broadcastId=? AND productId=?",
+        r.quantity,
+        i.broadcastId,
+        i.productId,
+      );
+  }
   if (!one("SELECT 1 FROM items WHERE orderId=? AND quantity>refunded", o.id))
     run("UPDATE orders SET status='refunded' WHERE id=?", o.id);
   if (

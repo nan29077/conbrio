@@ -158,6 +158,7 @@ for (const [table, field, definition] of [
   ["users", "needsPickup", "INTEGER NOT NULL DEFAULT 0"],
   ["users", "preferredPickup", "TEXT"],
   ["users", "address", "TEXT NOT NULL DEFAULT ''"],
+  ["items", "broadcastId", "TEXT NOT NULL DEFAULT ''"],
   ["stores", "latitude", "REAL"],
   ["stores", "longitude", "REAL"],
 ]) {
@@ -531,7 +532,7 @@ export function guessKind(name: string) {
   const rules: [RegExp, string][] = [
     [/딸기|귤|감귤|사과|토마토|포도|복숭아|블루베리|참외|수박|한라봉|키위|바나나|과일|배$/, "과일"],
     [/버섯|고구마|감자|양파|당근|상추|배추|대파|오이|호박|브로콜리|채소|나물|마늘/, "채소"],
-    [/달걀|계란|한우|돼지|닭|정육|소고기|삼겹/, "정육·계란"],
+    [/달걀|계란|유정란|한우|돼지|닭|정육|소고기|삼겹/, "정육·계란"],
     [/고등어|갈치|새우|오징어|전복|굴|수산|생선|멸치/, "수산"],
     [/쌀|현미|잡곡|보리|귀리/, "쌀·잡곡"],
     [/우유|요거트|치즈|두유|주스|음료/, "유제품·음료"],
@@ -540,6 +541,8 @@ export function guessKind(name: string) {
   ];
   return rules.find(([re]) => re.test(name))?.[1] || "기타";
 }
+// 예전 시연 DB에 '기타'로 들어간 유정란을 바로잡는다.
+if (demo) run("UPDATE products SET kind='정육·계란' WHERE kind='기타' AND name='동물복지 유정란'");
 for (const p of rows("SELECT id,name FROM products WHERE kind=''"))
   run("UPDATE products SET kind=? WHERE id=?", guessKind(String(p.name)), p.id);// 본사 방송은 모든 가맹점 콘브리오몰에 송출한다(이전 데이터의 점포별 편성도 전체 송출로 맞춘다).
 run(`UPDATE broadcasts SET storeIds='["*"]' WHERE storeIds!='["*"]'`);// 가맹점을 통해 가입한 기존 고객은 그 점포로 들어온 것으로 본다.

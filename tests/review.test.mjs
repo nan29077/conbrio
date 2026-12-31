@@ -239,3 +239,56 @@ test("방송일을 그대로 둔 편성 수정은 하루 한 방송 검사에 �
   assert.match(settlements.split("\r\n")[0], /"정산 ID".*"상태","점포명"/);
   assert.match(settlements, /"지급 완료"/);
 });
+
+test("라이브 특가 주문을 환불하면 회차 판매 한도도 돌아온다", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "conbrio-review-"));
+  const file = join(dir, "quota.sqlite");
+  const f = await fixture({ CONBRIO_DB: file });
+  t.after(async () => {
+    await f.close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 4 });
+  });
+  const buyer = f.client(), admin = f.client();
+  await buyer.act("login", { role: "customer" });
+  await admin.act("login", { role: "admin" });
+  const db = new DatabaseSync(file);
+  db.prepare("INSERT INTO offers(broadcastId,productId,price,cap,sold) VALUES('citrus','2',9000,2,0) ON CONFLICT(broadcastId,productId) DO UPDATE SET price=9000,cap=2,sold=0").run();
+  const sold = () => db.prepare("SELECT sold FROM offers WHERE broadcastId='citrus' AND productId='2'").get().sold;
+  const deal = (await buyer.state()).products.find((p) => p.id === "2");
+  assert.equal(deal.priceType, "live");
+  const { orders: [order] } = await buyer.act("checkout", { storeId: "unjeong", key: "quota", items: [{ ...line(deal), quantity: 2 }] });
+  assert.equal(sold(), 2);
+  assert.notEqual((await buyer.state()).products.find((p) => p.id === "2").priceType, "live");
+  await buyer.act("refundRequest", { orderId: order.id, productId: "2", quantity: 1 });
+  const refund = (await admin.state()).ops.refunds.find((r) => r.orderId === order.id);
+  await admin.act("refund", { id: refund.id });
+  assert.equal(sold(), 1);
+  db.close();
+  assert.equal((await buyer.state()).products.find((p) => p.id === "2").priceType, "live");
+});
+
+test("본사가 숨긴 채팅 번호를 시청 중인 화면에 알려준다", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const buyer = f.client(), admin = f.client();
+  await buyer.act("login", { role: "customer" });
+  await admin.act("login", { role: "admin" });
+  const { id } = await admin.act("chat", { broadcastId: "citrus", body: "숨길 안내" });
+  const poll = async (after) => (await buyer.get("/api/chat?broadcast=citrus&after=" + after)).json();
+  assert.deepEqual((await poll(id)).removed, []);
+  await admin.act("chatModerate", { id, op: "hide" });
+  assert.deepEqual((await poll(id)).removed, [id]);
+  assert.deepEqual((await poll(0)).removed, []);
+});
+
+test("유정란은 정육·계란으로 분류하고, 문구의 $ 기호는 첫 화면에 그대로 나온다", async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const buyer = f.client(), admin = f.client();
+  await buyer.act("login", { role: "customer" });
+  await admin.act("login", { role: "admin" });
+  assert.equal((await buyer.state()).products.find((p) => p.name.includes("유정란")).kind, "정육·계란");
+  await admin.act("siteAppearance", { scope: "entrance", slogan: "$' 장보기 $$" });
+  const html = await (await fetch(f.base + "/")).text();
+  assert(html.includes("$&#39; 장보기 $$"));
+});

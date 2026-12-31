@@ -13,7 +13,7 @@ import { buyerAppeal, buyerExtras } from "./appeal.js";
 import { kindChips } from "./kinds.js";
 import { gbCard, gbToolbar, gbGridClass, bindGroupbuy } from "./groupbuy.js";
 import "./live-stage.js";
-import { watchMarkup } from "./live-watch.js";
+import { patchLive, watchMarkup } from "./live-watch.js";
 import { disposeStream, mountStream, streamMarkup } from "./stream-player.js";
 import {
   bindPageDots,
@@ -227,6 +227,7 @@ function syncBag() {
     bag.setAttribute("aria-label", `장바구니 ${count}개`);
     bag.innerHTML = bagContents(count);
   }
+  keepLive();
 }
 window.addEventListener("storage", event => {
   if (!data || (event.key !== null && event.key !== "conbrio:" + cartKey())) return;
@@ -845,6 +846,10 @@ async function pollChat(reset = false) {
       `/api/chat?broadcast=${encodeURIComponent(bid)}&after=${chatLast}`,
     );
     if (!panel.isConnected || chatFor !== bid) return;
+    // 조회가 겹쳐도(보내기 직후) 같은 채팅을 두 번 붙이지 않는다.
+    result.chats = result.chats.filter((c) => Number(c.id) > chatLast);
+    // 본사가 숨긴 채팅은 이미 보고 있던 화면에서도 지운다.
+    for (const id of result.removed || []) list.querySelector(`[data-chat-id="${Number(id)}"]`)?.remove();
     updateLiveStage(result);
     const nearBottom =
       list.scrollHeight - list.scrollTop - list.clientHeight < 80;
@@ -2011,8 +2016,51 @@ async function loadState() {
 let entryPlayer;
 let disconnectFloorMotion;
 let dockState = {};
+let paintedHash = "",
+  liveKey = "";
+/** 영상을 다시 불러와야 하는 값만 모은다. 이 값이 같으면 라이브 화면을 새로 그리지 않는다. */
+function liveSignature() {
+  const [part, arg, view] = route.split("/");
+  const b = part === "live" && (findBroadcast(decodeURIComponent(arg || "")) || bestBroadcast());
+  return b ? JSON.stringify([b.id, view, b.state, b.watch, b.title, b.start, Date.parse(b.start) <= Date.now(), b.image, b.provider, b.video, b.playbackUrl, b.vodUrl,
+    data.user?.id, onboardStep(), data.storeId, data.gate, data.mall?.preview, data.mallStores]) : "";
+}
+/** 보고 있는 라이브 화면을 영상·채팅은 두고 바뀐 내용만 고친다. 새로 그려야 하면 false. */
+function keepLive() {
+  const live = root.querySelector(".watch,.lobby");
+  if (!live || paintedHash !== location.hash || !liveKey || liveKey !== liveSignature()) return false;
+  const [, arg, view] = route.split("/");
+  return patchLive(live, livePage(decodeURIComponent(arg || ""), view || ""));
+}
+/** 배경 갱신으로 화면을 다시 그려도 고른 카테고리와 쓰던 채팅은 남긴다. */
+function rememberView() {
+  if (paintedHash !== location.hash) return () => {};
+  const chips = [...root.querySelectorAll('[data-kind-chip][aria-pressed="true"],[data-mall-kind][aria-pressed="true"]')]
+    .map((b) => (b.hasAttribute("data-kind-chip") ? ["data-kind-chip", b.dataset.kindChip] : ["data-mall-kind", b.dataset.mallKind]))
+    .filter(([, kind]) => kind && kind !== "전체");
+  const chat = root.querySelector(".watch .chat-form [name=body]");
+  const draft = chat?.value, typing = chat && chat === document.activeElement;
+  return () => {
+    for (const [attr, kind] of chips) {
+      const chip = root.querySelector(`[${attr}="${CSS.escape(kind)}"]`);
+      chip?.closest("[data-kind-scope]")?.setAttribute("data-kind-ready", "1");
+      chip?.click();
+    }
+    const box = draft && root.querySelector(".watch .chat-form [name=body]");
+    if (box) {
+      box.value = draft;
+      if (typing) box.focus();
+    }
+  };
+}
 async function render() {
+  if (keepLive()) return;
+  const restore = rememberView();
+  liveKey = "";
   await paint();
+  paintedHash = location.hash;
+  liveKey = liveSignature();
+  restore();
   mountDock();
   // 오래된 LIVE 미니 플레이어(live-dock)는 새 버튼이 붙은 화면에서 숨긴다.
   syncLiveDock();
@@ -2337,10 +2385,16 @@ window.addEventListener("hashchange", () => {
   window.scrollTo(0, 0);
   refresh();
 });
+// 코드나 검색어를 쓰는 중에는 배경 갱신으로 화면을 다시 그리지 않는다. 시청 화면은 제자리에서 바뀌므로 괜찮다.
+function typing() {
+  const el = document.activeElement;
+  return !!el && root.contains(el) && !el.closest(".watch") && el.matches("input:not([type=checkbox],[type=radio],[type=date]),textarea") && !!el.value.trim();
+}
 document.addEventListener("visibilitychange", () => {
   if (
     document.visibilityState === "visible" &&
     !dialog.open &&
+    !typing() &&
     Date.now() - freshAt > 45000 &&
     ["home", "mall", "live", "shop", "cart","floor"].includes(pagePart())
   )
@@ -2386,7 +2440,7 @@ setInterval(async () => {
     const changed = ["products", "broadcasts", "showcase", "stores", "user", "mall", "appearance"].some(
       (key) => JSON.stringify(previous[key]) !== JSON.stringify(next[key]),
     );
-    if (changed) {
+    if (changed && !typing()) {
       applyState(next);
       await render();
     }

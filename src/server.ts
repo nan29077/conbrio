@@ -614,13 +614,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         "에서 편하게 찾아가세요.";
       const font = findFont(appearance.font) || defaultFont;
       const html = readFileSync(resolve(publicDir, "index.html"), "utf8")
-        .replaceAll("{{title}}", esc(title))
-        .replaceAll("{{description}}", esc(desc))
+        .replaceAll("{{title}}", () => esc(title))
+        .replaceAll("{{description}}", () => esc(desc))
         .replaceAll("{{origin}}", esc(shareOrigin))
-        .replaceAll("{{url}}", esc(share.href))
-        .replaceAll("{{brand}}", esc(brand.name))
+        .replaceAll("{{url}}", () => esc(share.href))
+        .replaceAll("{{brand}}", () => esc(brand.name))
         .replaceAll("{{color}}", brand.color)
-        .replaceAll("{{slogan}}", esc(appearance.slogan || brand.slogan))
+        .replaceAll("{{slogan}}", () => esc(appearance.slogan || brand.slogan))
         .replaceAll("{{font}}", font.id)
         .replaceAll("{{buildingStyle}}", appearance.buildingStyle)
         .replaceAll("{{fontFile}}", font.file)

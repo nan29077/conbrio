@@ -517,6 +517,13 @@ try {
   await page
     .locator(".chat-line.mine", { hasText: "브라우저 테스트 채팅" })
     .waitFor();
+  // 시청 중에 알림을 켜거나 상품 정보가 바뀌어도 영상과 쓰던 채팅은 그대로 둔다.
+  await liveVideo.evaluate((v) => { v.dataset.kept = "1"; });
+  await page.getByLabel("채팅 입력").fill("쓰던 채팅");
+  await page.locator(".w-top .w-alarm").click();
+  await page.locator('.w-top .w-alarm[aria-pressed="true"]').waitFor();
+  assert.equal(await liveVideo.getAttribute("data-kept"), "1");
+  assert.equal(await page.getByLabel("채팅 입력").inputValue(), "쓰던 채팅");
   await page.setViewportSize(originalSize);
   const studio = f.client();
   await studio.act("login", { role: "admin" });
